@@ -706,19 +706,25 @@ Item {
     // on every hour — and what a flat stretch of one chance looks like.
     //
     // The candidates are then placed by where their labels land: the plot's columns at
-    // this zoom and popup width, each label's own width, and its height riding the rain
-    // curve. Wettest first (the amount, then the chance, then the earlier hour), each
-    // one whose label would come within readoutGap of a label already placed is left
-    // out. So every zoom keeps as many readings as it can show legibly — at 12 hours
-    // mostly all of them, at 48 one every few hours through a long spell, always the
-    // peak — and two readings at different heights, a shower low on the curve beside a
-    // downpour high on it, can stand close.
+    // this zoom and popup width, each label's own width, and its height (below).
+    // Wettest first (the amount, then the chance, then the earlier hour), each one
+    // whose label would come within readoutGap of a label already placed (readoutGapV
+    // up or down) is left out. So every zoom keeps as many readings as it can show
+    // legibly — at 12 hours mostly all of them, at 48 one every few hours through a
+    // long spell, always the peak — and two readings at different heights, a shower
+    // low on the curve beside a downpour high on it, can stand close.
     //
     // Worked out once per forecast, zoom, popup width and readout setting — never per
-    // scroll — so a label belongs to its hour. Its height is read from the rain curve
-    // alone, which stays put at any scroll (the temperature curve's scale follows the
-    // window), so a readout that climbs over the temperature label instead lands a
-    // little off that estimate.
+    // scroll — so a label belongs to its hour. Its height is where readoutTopFor puts
+    // it: on the rain curve, which stays put at any scroll, or, where the rain runs
+    // too close under the temperature curve, over the temperature label, which moves
+    // with the window: the temperature scale is the window's (tRange). So two labels
+    // close enough across are tested up and down in the windows that show them both,
+    // and both kept where they clear in one; in a window where they don't, the later
+    // one is left out there (_updateReadoutClashes), as a readout over a temperature
+    // label is. The rain curve alone used to be read for both places, and two snow
+    // labels lifted over their temperature labels side by side, which the plan had a
+    // row apart on the rain curve, overlapped in a narrow popup.
     function _readoutWanted(s) {
         if (!s || !weatherRoot) return false;
         if (snowShows(snowCm(s), precipMm(s))) return true;
@@ -758,23 +764,41 @@ Item {
     FontMetrics { id: readoutBoldFont; font.family: Kirigami.Theme.defaultFont.family; font.bold: true; font.pixelSize: simple.graphReadoutFontSize }
     FontMetrics { id: readoutPctFont; font.family: Kirigami.Theme.defaultFont.family; font.pixelSize: simple.graphReadoutFontSize }
     FontMetrics { id: readoutAmtFont; font.family: Kirigami.Theme.defaultFont.family; font.pixelSize: Math.round(simple.graphReadoutFontSize * 0.85) }
-    // Least room between two readouts' labels, across and up or down.
+    // Least room between two readouts' labels, between their text, not the rows it is
+    // centred in (_readoutShape): side by side, so two labels in a line don't read as
+    // one, and up or down a line's spacing, as two lines of text keep.
     readonly property real readoutGap: Math.round(Kirigami.Units.smallSpacing * 1.5)
-    // What an hour's readout covers: its width, and the top and bottom of what it
-    // draws, riding the hour's rain curve as roGroup does (readoutTopFor, without the
-    // entrance's rise).
-    function _readoutBox(s) {
+    readonly property real readoutGapV: Kirigami.Units.smallSpacing
+    // An hour's readout label as the plan places it: its width, and what readoutTopFor
+    // places it up or down by (its temperature, its rain curve and its height), with
+    // the top and bottom of its text measured from the group's top. Each label is
+    // centred in a row of readoutRowH, 1.4 times the font, while its digits stand about
+    // 0.7 of it, so the rows alone kept labels a row apart from each other even with
+    // plenty of air between them (a label on the rain curve just under another one
+    // left out). `inks` caches the text's measured outline by string for one plan.
+    function _readoutShape(s, inks) {
         var t = _readoutTexts(s);
-        var slotW = !t.slot ? 0 : (snowShows(snowCm(s), precipMm(s)) ? readoutBoldFont : readoutAmtFont).advanceWidth(t.slot);
-        var w = Math.max(slotW, t.pct ? readoutPctFont.advanceWidth(t.pct) : 0);
+        var slotFm = snowShows(snowCm(s), precipMm(s)) ? readoutBoldFont : readoutAmtFont;
+        var slotW = !t.slot ? 0 : slotFm.advanceWidth(t.slot);
         var slotH = showPrecipAmt ? readoutRowH : 0;
         var chanceRow = showPrecipPct && weatherRoot.hasPrecipChance(s);
-        var top = precipY(weatherRoot.precipWashPct(s)) - 14 - (slotH + 1 + (chanceRow ? readoutRowH : 0));
+        // the top and bottom of a row's text: its label centred in the row, the
+        // outline measured from the baseline
+        function ink(fm, text, rowTop) {
+            var key = (fm === readoutBoldFont ? "b" : fm === readoutAmtFont ? "a" : "p") + text;
+            var r = inks[key] || (inks[key] = fm.tightBoundingRect(text));
+            var base = rowTop + (readoutRowH - fm.height) / 2 + fm.ascent;
+            return [base + r.y, base + r.y + r.height];
+        }
         // an empty row is transparent: the label runs from the first row that prints
         // to the last
-        return { w: w,
-                 y0: t.slot ? top : top + slotH + 1,
-                 y1: t.pct ? top + slotH + 1 + readoutRowH : top + slotH };
+        var slotInk = t.slot ? ink(slotFm, t.slot, 0) : null;
+        var pctInk = t.pct ? ink(readoutPctFont, t.pct, slotH + 1) : null;
+        return { w: Math.max(slotW, t.pct ? readoutPctFont.advanceWidth(t.pct) : 0),
+                 temp: s.temp, pY: precipY(weatherRoot.precipWashPct(s)),
+                 h: slotH + 1 + (chanceRow ? readoutRowH : 0),
+                 y0: slotInk ? slotInk[0] : pctInk ? pctInk[0] : 0,
+                 y1: pctInk ? pctInk[1] : slotInk ? slotInk[1] : 0 };
     }
     readonly property var readoutPlan: {
         // _readoutKey consults these; reading them here too makes the plan rebuild
@@ -782,42 +806,80 @@ Item {
         // belt-and-braces readoutRowsByHour uses
         if (!samples || !samples.length || !weatherRoot) return null;
         var _unit = weatherRoot.precipImperial;
-        // and the fonts the labels are measured in (_readoutBox): advanceWidth() is a
+        // and the fonts the labels are measured in (_readoutShape): advanceWidth() is a
         // function call, which a binding doesn't watch, so a new font would otherwise
         // keep the widths of the old one
         var _fonts = [readoutBoldFont.font, readoutPctFont.font, readoutAmtFont.font];
         if (showPrecipAmt === undefined || showPrecipPct === undefined) return null;
-        var n = samples.length, shown = [], cand = [], i, j, k;
-        for (i = 0; i < n; ++i) shown.push(false);
+        // (the hours read once: each read of a property is a lookup)
+        var smp = samples, n = smp.length, shown = [], keys = [], cand = [], i, j, k;
+        // each hour's readout, formatted once: what it prints, null where none is wanted
+        for (i = 0; i < n; ++i) {
+            shown.push(false);
+            keys.push(_readoutWanted(smp[i]) ? _readoutKey(smp[i]) : null);
+        }
         // the candidates: each run of identical readouts, at its middle
         for (i = 0; i < n; i = j + 1) {
             j = i;
-            if (!_readoutWanted(samples[i])) continue;
-            var key = _readoutKey(samples[i]);
-            while (j + 1 < n && _readoutWanted(samples[j + 1]) && _readoutKey(samples[j + 1]) === key) ++j;
+            if (keys[i] === null) continue;
+            while (j + 1 < n && keys[j + 1] === keys[i]) ++j;
             // a run that prints nothing (the readout setting hides what it has) takes no room
-            if (key !== "|") cand.push(Math.floor((i + j) / 2));
+            if (keys[i] !== "|") cand.push(Math.floor((i + j) / 2));
         }
         // wettest first: the amount (or the snow), then the chance, then the earlier hour
-        function wet(g) { return Math.max(precipMm(samples[g]), snowCm(samples[g])); }
-        function chance(g) { var p = samples[g].precip; return isNaN(p) ? 0 : p; }
+        function wet(g) { return Math.max(precipMm(smp[g]), snowCm(smp[g])); }
+        function chance(g) { var p = smp[g].precip; return isNaN(p) ? 0 : p; }
         cand.sort(function (a, b) { return (wet(b) - wet(a)) || (chance(b) - chance(a)) || (a - b); });
-        // each where its label clears every label already placed
-        var colW = innerW / pointsVisible, placed = [];
+        // each window's temperature scale, as tRange works it out for the window on
+        // screen: it moves the labels that ride over their temperature labels. Kept as
+        // where tempYIn puts 0° and how far one degree moves it (it is a straight
+        // line), so placing a label in a window reads no properties.
+        var pv = pointsVisible, last = maxHourPos, at0 = [], perDeg = [], w;
+        for (w = 0; w <= last; ++w) {
+            var lo = 1e9, hi = -1e9;
+            for (i = w; i < Math.min(n, w + pv); ++i) {
+                var v = smp[i].temp;
+                if (v < lo) lo = v;
+                if (v > hi) hi = v;
+            }
+            var r = _tempSpan(lo, hi), y0 = tempYIn(0, r[0], r[1]);
+            at0.push(y0); perDeg.push(tempYIn(1, r[0], r[1]) - y0);
+        }
+        var place = _readoutTop, tempClear = readoutTempClear, lift = readoutLift, gapV = readoutGapV;
+        // a label's group top in window w, where roGroup draws it once settled
+        function topIn(sh, w) {
+            return Math.max(0, place(at0[w] + perDeg[w] * sh.temp, sh.pY, sh.h, tempClear, lift));
+        }
+        // each where its label clears every label already placed: only labels closer
+        // than readoutGap across are tested up and down, an hour or two apart, and a
+        // pair clears where it does in any window that shows the two (only windows whose
+        // scale differs from the one before are tried: else the two stand where they
+        // did). Where it doesn't in the window on screen, _updateReadoutClashes leaves
+        // the later one out there.
+        var colW = innerW / pv, gap = readoutGap, placed = [], rank = [], shape = [], inks = {};
         for (k = 0; k < cand.length; ++k) {
-            var g = cand[k], box = _readoutBox(samples[g]), x = g * colW, clear = true;
+            var g = cand[k], sh = _readoutShape(smp[g], inks), x = g * colW, clear = true;
             for (var q = 0; q < placed.length && clear; ++q) {
                 var o = placed[q];
-                var across = Math.abs(x - o.x) - (box.w + o.w) / 2;
-                var upDown = Math.max(box.y0 - o.y1, o.y0 - box.y1);
-                if (across < readoutGap && upDown < readoutGap) clear = false;
+                if (Math.abs(x - o.x) - (sh.w + o.sh.w) / 2 >= gap) continue;
+                var wStart = Math.max(0, Math.max(g, o.g) - pv + 1), wEnd = Math.min(last, Math.min(g, o.g));
+                clear = false;
+                for (w = wStart; w <= wEnd && !clear; ++w) {
+                    if (w > wStart && at0[w] === at0[w - 1] && perDeg[w] === perDeg[w - 1]) continue;
+                    var ta = topIn(sh, w), tb = topIn(o.sh, w);
+                    if (Math.max(ta + sh.y0 - (tb + o.sh.y1), tb + o.sh.y0 - (ta + sh.y1)) >= gapV) clear = true;
+                }
             }
             if (clear) {
-                placed.push({ x: x, w: box.w, y0: box.y0, y1: box.y1 });
+                placed.push({ g: g, x: x, sh: sh });
                 shown[g] = true;
+                rank[g] = placed.length;
+                shape[g] = sh;
             }
         }
-        return shown;
+        // which hours show; the order they were placed in, first the wettest; and
+        // where each one's text stands in its group (_readoutShape), for the clash pass
+        return { shown: shown, rank: rank, shape: shape };
     }
     // Whether a precipitation readout with this box (plot coordinates) would land on a
     // temperature label, a new-day marker or a sunrise/sunset marker, within 2 px (the
@@ -859,11 +921,13 @@ Item {
         }
         return out;
     }
-    // Which columns' readouts readoutClash leaves out, one flag each (roGroup.clash),
-    // worked out for all of them in one pass via Qt.callLater. Triggered only from
-    // primary state/setting/font changes (rather than watching derived per-frame curve
-    // arrays, which used to re-fire 6–8× per frame and allocate a new array each time),
-    // plus sunMarkerRep's belowF flip animation.
+    // Which columns' readouts are left out, one flag each (roGroup.clash): those
+    // readoutClash finds on a temperature label or marker, and those too close to a
+    // wetter readout still shown in the window on screen. Worked out for all of them
+    // in one pass via Qt.callLater. Triggered only from primary state/setting/font
+    // changes (rather than watching derived per-frame curve arrays, which used to
+    // re-fire 6–8× per frame and allocate a new array each time), plus sunMarkerRep's
+    // belowF flip animation.
     property var readoutClashes: []
     readonly property font clashDefaultFont: Kirigami.Theme.defaultFont
     function _scheduleClashCheck() {
@@ -903,7 +967,7 @@ Item {
     function _updateReadoutClashes() {
         if (!visible || dailyOverview) return;
         var out = [], changed = readoutClashes.length !== roRep.count, boxes = null;
-        var slotH = showPrecipAmt ? readoutRowH : 0;
+        var slotH = showPrecipAmt ? readoutRowH : 0, plan = readoutPlan, texts = [];
         for (var i = 0; i < roRep.count; ++i) {
             var g = roRep.itemAt(i), c = false;
             if (g && g.planned) {
@@ -932,17 +996,46 @@ Item {
                         var gx = Math.max(0, Math.min(plotW - g.width, xAt(i) - g.width / 2))
                                + (g.width - visW) / 2;
                         c = readoutClash(gx, visTop, visW, visH, boxes);
+                        // where its text stands, for the test against the other readouts
+                        // (one already left out over a temp label or marker won't draw,
+                        // so it doesn't push a clear neighbour out of the way)
+                        var sh = (!c && plan) ? plan.shape[g.nearG] : null;
+                        if (sh)
+                            texts.push({ i: i, rank: plan.rank[g.nearG], x0: gx, x1: gx + visW,
+                                         y0: top + sh.y0, y1: top + sh.y1 });
                     }
                 }
             }
             out.push(c);
-            if (c !== (readoutClashes[i] === true)) changed = true;
         }
+        // Two readouts the plan keeps apart in another window, but which come within
+        // readoutGap across and readoutGapV up or down in this one (a label riding over
+        // its temperature label moves with the window's temperature scale): placed in
+        // rank order (wettest first), each is tested only against higher-ranked readouts
+        // that actually survived in this window, so a hidden readout never suppresses a
+        // clear neighbour.
+        if (texts.length > 1) {
+            texts.sort(function (a, b) { return a.rank - b.rank; });
+            for (var a = 1; a < texts.length; ++a) {
+                var A = texts[a];
+                for (var b = 0; b < a; ++b) {
+                    var B = texts[b];
+                    if (out[B.i]) continue;
+                    if (Math.max(A.x0 - B.x1, B.x0 - A.x1) < readoutGap
+                            && Math.max(A.y0 - B.y1, B.y0 - A.y1) < readoutGapV) {
+                        out[A.i] = true;
+                        break;
+                    }
+                }
+            }
+        }
+        for (i = 0; i < out.length; ++i)
+            if (out[i] !== (readoutClashes[i] === true)) changed = true;
         if (changed) readoutClashes = out;   // a pass that changes nothing wakes nothing
     }
     function readoutShownAt(g) {
         if (!readoutPlan) return true;
-        return g >= 0 && g < readoutPlan.length && readoutPlan[g];
+        return g >= 0 && g < readoutPlan.shown.length && readoutPlan.shown[g];
     }
 
     // Which rows a precipitation readout prints, as a bit mask — roGroup decides
@@ -1005,12 +1098,19 @@ Item {
     // naturally than parking every readout along the top of the graph. Only when
     // the two curves close up, and the group would no longer clear the temperature
     // curve there, does it fall back to its old place above the temperature label.
-    function readoutTopFor(tY, pY, h) {
+    function readoutTopFor(tY, pY, h) { return _readoutTop(tY, pY, h, readoutTempClear, readoutLift); }
+    // …with what it reads from the settings passed in: `clear` readoutTempClear and
+    // `lift` readoutLift. The readout plan places its labels in every window with it,
+    // and reads those once rather than for each.
+    function _readoutTop(tY, pY, h, clear, lift) {
         var onPrecip = pY - 14;
-        if (onPrecip - h >= tY + readoutTempClear) return onPrecip - h;
-        var tempLabelH = (weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13) * 1.4;
-        return Math.min(tY - tempLabelH - Kirigami.Units.smallSpacing - 3, onPrecip) - h;
+        if (onPrecip - h >= tY + clear) return onPrecip - h;
+        return Math.min(tY - lift, onPrecip) - h;
     }
+    // How far over the temperature curve a readout that climbs over its label stands:
+    // the label's height, and a little air.
+    readonly property real readoutLift: (weatherRoot ? weatherRoot.simpleGraphTempFontSize : 13) * 1.4
+                                        + Kirigami.Units.smallSpacing + 3
     // How far a marker whose bottom edge sits at `bottom` must rise to keep
     // markerClearGap above hour `h`'s readout; 0 when that hour prints nothing or
     // already sits clear. It asks readoutTopFor where the group actually lands, so
@@ -1313,8 +1413,13 @@ Item {
         var a = curTemps; if (!a.length) return [0, 1];
         var lo = 1e9, hi = -1e9;
         for (var i = 0; i < a.length; ++i) { var v = a[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
-        // minimum span (4 °F ≈ 2.2 °C) so a near-flat window draws near-flat instead of
-        // stretching a sub-degree wobble over the full graph height
+        return _tempSpan(lo, hi);
+    }
+    // A window's temperature scale from its lowest and highest temperature, with a
+    // minimum span (4 °F ≈ 2.2 °C) so a near-flat window draws near-flat instead of
+    // stretching a sub-degree wobble over the full graph height. (Also every window's
+    // in readoutPlan.)
+    function _tempSpan(lo, hi) {
         var minSpan = (weatherRoot && weatherRoot.units === "fahrenheit") ? 4 : 4 / 1.8;
         if (hi - lo < minSpan) { var mid = (lo + hi) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
         return [lo, hi];
@@ -1335,10 +1440,12 @@ Item {
     // distorting text or re-running lift/clearance scans.
     property real reveal: 1
     function revealY(y) { return plotH + (y - plotH) * reveal; }
-    function tempY(t) {
+    function tempY(t) { return tempYIn(t, tmin, tmax); }
+    // …on the scale from tLo to tHi, the window on screen's or another (readoutPlan)
+    function tempYIn(t, tLo, tHi) {
         var hi = topReserve, lo = plotH - precipBandH;
-        return (tmax === tmin) ? (hi + lo) / 2
-                               : hi + (tmax - t) / (tmax - tmin) * (lo - hi);
+        return (tHi === tLo) ? (hi + lo) / 2
+                             : hi + (tHi - t) / (tHi - tLo) * (lo - hi);
     }
     // height tracks the ABSOLUTE chance (0-100), not the window max, so a high
     // chance genuinely rises into the temp zone (overlap) while a dry window stays
@@ -2047,10 +2154,13 @@ Item {
                 // The location line is above the Weather Elements, so it may run over
                 // them; it only has to stay clear of the temperature.
                 leftBound: content.x + headerRow.x + heroRow.x + heroRow.heroTempWidth + Kirigami.Units.largeSpacing * 2
-                // the pills and the layout buttons sit beside the Weather Elements: they
-                // stay clear of them, by the row's spacing and the spacer item's
-                pillsLeftBound: content.x + headerRow.x + heroRow.x + heroRow.width
-                                + headerRow.spacing * 2
+                // the pills and the layout buttons sit beside the Weather Elements: each
+                // line stays clear of those level with it, by the row's spacing and the
+                // spacer item's
+                hero: heroRow
+                heroX: content.x + headerRow.x + heroRow.x
+                heroY: content.y + headerRow.y + heroRow.y
+                heroGap: headerRow.spacing * 2
                 locationFontSize: weatherRoot ? weatherRoot.locationFontSize : 26
                 providerFontSize: weatherRoot ? weatherRoot.providerFontSize : 16
                 pillCount: weatherRoot ? weatherRoot.graphDays : 0
@@ -2630,8 +2740,10 @@ Item {
                                 : (!simple.nearCeil ? simple.hourFloor : simple.hourCeil) + index
                             readonly property bool planned: simple.readoutShownAt(nearG)
                             // Left out where it would still land on a temperature label or a
-                            // marker, at a large Precipitation font: tested at its settled box,
-                            // for planned hours only (simple.readoutClashes).
+                            // marker, at a large Precipitation font, or too close to a wetter
+                            // readout that is still shown (the plan keeps them clear in
+                            // another window, not always in this one): tested at its settled
+                            // box, for planned hours only (simple.readoutClashes).
                             readonly property bool clash: planned && simple.readoutClashes[index] === true
                             readonly property real keep: clash ? 0 : 1
                             // Precip % shows on EVERY hour above the threshold, including

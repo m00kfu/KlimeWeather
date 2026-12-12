@@ -13,10 +13,12 @@
  * source makes the source shorten to its logo first.
  *
  * The layout buttons and the day pills end level with the refresh button's plate,
- * and wrap onto a second row when the room between the Weather Elements
- * (`pillsLeftBound`) and that edge is too narrow for one. The layout buttons, short
- * names on purpose ("Forecast", "Graph", "Details"; the settings' tabs have the long
- * ones), are on the same line in every layout. The Daily
+ * and wrap onto a second row when the room between the Weather Elements and that
+ * edge is too narrow for one: each line measured from the elements that can come
+ * level with it (`layoutLeftBound`, `pillsLeftBound`), so the day pills, lower down,
+ * get the room a long first element leaves beside the shorter ones under it. The
+ * layout buttons, short names on purpose ("Forecast", "Graph", "Details"; the
+ * settings' tabs have the long ones), are on the same line in every layout. The Daily
  * forecast has no day pills (pillsShown: false); the Weather graph and the Detailed
  * view take them out too (pillsInBlock: false) when even two rows are not enough —
  * or, past five days, when their sliding window doesn't fit on one even showing a
@@ -40,9 +42,41 @@ ColumnLayout {
     // the view's coordinates (the toolbar's coordinates too, as it fills the view).
     property real originX: 0
     property real leftBound: 0
-    // the x the day pills and the layout buttons must stay right of (the Weather
-    // Elements' right edge), in the view's coordinates too
-    property real pillsLeftBound: 0
+    // The view's HeaderHero, the Weather Elements the layout buttons and the day pills
+    // sit beside: where its row starts, in the view's coordinates, and the air the
+    // lines keep from the elements.
+    property Item hero: null
+    property real heroX: 0
+    property real heroY: 0
+    property real heroGap: 0
+    // The x a line spanning top..bottom must stay right of, all in the view's
+    // coordinates: clear of the Weather Elements that can come level with it
+    // (HeaderHero.elementsEndAt), not of the widest of them all, so a long first
+    // element (the date) doesn't narrow the day pills' line beside a short third.
+    function leftBoundAt(top, bottom) {
+        return hero ? heroX + hero.elementsEndAt(top - heroY, bottom - heroY) + heroGap : 0;
+    }
+    // Where the layout buttons' line and the day pills' line start, in the view's
+    // coordinates: from the gaps and the layout buttons' rows, not from where the
+    // column lays the lines out, which follows from the bounds below.
+    readonly property real layoutTop: viewY + locationLine.implicitHeight + layoutLine.Layout.topMargin
+    readonly property real pillsTop: layoutTop + layoutButtons.implicitHeight + pillsGap
+    // The x the layout buttons must stay right of: beside one row of them, where they
+    // fit on one; else beside the two rows they wrap onto.
+    readonly property real _layoutOneRowBound: leftBoundAt(layoutTop, layoutTop + layoutButtons.lineHeight)
+    readonly property real _layoutOneRowWidth: {
+        var w = layoutButtons.pillWidths, sum = 0;
+        for (var i = 0; i < w.length; ++i) sum += w[i];
+        return w.length ? sum + (w.length - 1) * layoutButtons.spacing : 0;
+    }
+    readonly property real layoutLeftBound: _layoutOneRowWidth <= plateEnd - (_layoutOneRowBound - viewX)
+        ? _layoutOneRowBound
+        : leftBoundAt(layoutTop, layoutTop + layoutButtons.lineHeight * 2 + layoutButtons.spacing)
+    // The x the day pills (and the graph's range buttons) must stay right of: beside
+    // their row, with the dates under the names where they show them. From the pills'
+    // line height, not their rows: how many rows they take follows from this.
+    readonly property real pillsLeftBound: leftBoundAt(pillsTop, pillsTop + pills.lineHeight
+                                                       + (pills.byCount ? pills.secondLineHeight : 0))
     property int locationFontSize: 26
     property int providerFontSize: 16
     property bool pillsShown: true
@@ -106,6 +140,9 @@ ColumnLayout {
     // where the pills' and the layout buttons' plates end: level with the refresh
     // button's plate
     readonly property real plateEnd: toolbar ? toolbar.buttonsRight - viewX : nameEnd
+    // the gap over the day pills' line: as far under the layout buttons as those are
+    // under the first line
+    readonly property real pillsGap: toolbar ? toolbar.secondRowGap : Kirigami.Units.smallSpacing
 
     spacing: 0
 
@@ -185,7 +222,7 @@ ColumnLayout {
             id: layoutButtons
             readonly property var root: block.weatherRoot
             x: block.plateEnd - implicitWidth
-            wrapWidth: block.plateEnd - (block.pillsLeftBound - block.viewX)
+            wrapWidth: block.plateEnd - (block.layoutLeftBound - block.viewX)
             // on a shared track, reading apart from the day pills under them
             segmented: true
             // in the order of popupLayouts: the layouts' short names, which the buttons
@@ -213,7 +250,7 @@ ColumnLayout {
         id: pillsLine
         readonly property bool shown: block.pillsShown && block.pillsInBlock
         Layout.fillWidth: true
-        Layout.topMargin: shown ? (block.toolbar ? block.toolbar.secondRowGap : Kirigami.Units.smallSpacing) : 0
+        Layout.topMargin: shown ? block.pillsGap : 0
         implicitWidth: 0
         implicitHeight: shown ? Math.max(pills.rowHeight, pills.implicitHeight)
                                 + (block.pillsKeepSecondLine ? pills.secondLineRoom : 0) : 0

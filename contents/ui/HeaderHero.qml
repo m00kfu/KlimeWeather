@@ -4,7 +4,8 @@
  * them (none in the Detailed view, whose elements are all below the header).
  * Everything that differs between the layouts comes in through the properties below
  * — which elements to list, which hour and day they read, and how the animated icon
- * behaves — and the view decides where the row sits.
+ * behaves — and the view decides where the row sits. The right-hand block's lower
+ * lines ask it how far the Weather Elements reach beside each of them (elementsEndAt).
  *
  * Moved here from FullView and SimpleView, which each carried a copy.
  * Copyright 2026  pku188, bvlthvzvr — SPDX-License-Identifier: GPL-2.0-or-later
@@ -43,20 +44,24 @@ RowLayout {
     // read the clock, which made this run again every minute. It reads the font too,
     // so a new font measures again: advanceWidth() is a function call, which a
     // binding doesn't watch.
-    // While main.qml writes a forecast (applyingWeather) it keeps the width it has, to
+    // While main.qml writes a forecast (applyingWeather) it keeps the widths it has, to
     // measure once when the forecast is in (see DetailedView.textWidths).
-    readonly property real elementsSteadyWidth: {
+    // Kept per element too (elementsSteadyWidths: in the order of `metrics`, the wind
+    // arrow included, 0 for an element with nothing to show), so the lines right of
+    // the column can stay clear of just the elements beside them (elementsEndAt).
+    readonly property var elementsSteadyWidths: {
         var _font = elementsFont.font;
         if (weatherRoot && weatherRoot.applyingWeather) return _widthHeld.last;
-        var w = weatherRoot ? weatherRoot.measureSteady(_measureElements) : 0;
+        var w = weatherRoot ? weatherRoot.measureSteady(_measureElements) : [];
         _widthHeld.last = w;
         return w;
     }
-    readonly property var _widthHeld: ({ last: 0 })
+    readonly property real elementsSteadyWidth: Math.max.apply(null, [0].concat(elementsSteadyWidths))
+    readonly property var _widthHeld: ({ last: [] })
     function _measureElements() {
-        if (!weatherRoot || !visible || !metrics || !metrics.length) return 0;
+        if (!weatherRoot || !visible || !metrics || !metrics.length) return [];
         var hours = readingHours || [], days = Math.min(readingDays, weatherRoot.dailyData.length);
-        var gap = Kirigami.Units.smallSpacing, widest = 0, icons = weatherRoot.elementsAsIcons;
+        var gap = Kirigami.Units.smallSpacing, widths = [], icons = weatherRoot.elementsAsIcons;
         for (var m = 0; m < metrics.length; ++m) {
             var id = metrics[m], seen = {}, w = 0, i;
             // now, each day (the day totals and sun times), and each hour (the rest)
@@ -70,12 +75,43 @@ RowLayout {
                 seen[t] = true;
                 w = Math.max(w, icons ? _partsWidth(t) : elementsFont.advanceWidth(_plainText(t)));
             }
-            if (w <= 0) continue;
+            if (w <= 0) { widths.push(0); continue; }
             if (id === "wind") w += gap * 2 + weatherRoot.windArrowSize;         // the arrow after the speed
-            widest = Math.max(widest, Math.ceil(w) + 1);
+            widths.push(Math.ceil(w) + 1);
         }
-        return widest;
+        return widths;
     }
+
+    // ── Where the Weather Elements end beside a line ──
+    // For a line right of the column spanning top..bottom (this row's coordinates):
+    // where the widest element that can come level with it ends, at its steady width,
+    // else where the column starts (the condition may run into the gap up to there,
+    // see ConditionLabel.maxWidth), so a line never reaches left of the column.
+    // An element without a reading takes its row out (visible: hasReading, when an
+    // hour is hovered or a day picked) and the rows under it move up, so an element
+    // only ever rises from where it is with every row shown, never sinks: each one
+    // whose full row ends below `top` can come level with the line, if the column
+    // starts above `bottom`. Worked out from those full rows rather than the rows
+    // shown, it holds while the readings change, and nothing runs again on a hover
+    // or a day pick. An element with nothing to show (width 0) never takes a row.
+    // Unmeasured (a layout warming up in the background, see elementsSteadyWidth): the
+    // column's edge, wherever the line is.
+    function elementsEndAt(top, bottom) {
+        var x = elementsColumn.x, y = elementsColumn.y, widths = elementsSteadyWidths, w = 0;
+        if (!widths.length) return x + elementsColumn.width;
+        if (y >= bottom) return x;
+        for (var i = 0; i < widths.length; ++i) {
+            if (!(widths[i] > 0)) continue;
+            y += metrics[i] === "wind" ? windRowHeight : rowHeight;
+            if (y > top) w = Math.max(w, widths[i]);
+        }
+        return x + w;
+    }
+    // An element's row, the same whatever it reads: a line of the elements' font (the
+    // Label, and the icon style's values in the same font, taller than their icons'
+    // slots), and the wind's as tall as its arrow where that is taller.
+    readonly property real rowHeight: rowProbe.implicitHeight
+    readonly property real windRowHeight: Math.max(rowHeight, weatherRoot ? weatherRoot.windArrowSize : 21)
     // An element as the column prints it, for measuring: its text, or in the icon style
     // its parts (JSON, so identical readings are measured once).
     function _reading(id, day, sample) {
@@ -159,6 +195,7 @@ RowLayout {
         }
     }
     ColumnLayout {
+        id: elementsColumn
         spacing: 0
         Layout.alignment: Qt.AlignTop
         // First line's capitals level with the tops of the temperature digits,
@@ -173,6 +210,15 @@ RowLayout {
             font.pixelSize: weatherRoot ? weatherRoot.headerInfoFontSize : 14
         }
         TextMetrics { id: elementsCap; font: elementsFont.font; text: "H" }
+        // a line as the elements' Label draws it, for its height (rowHeight); hidden,
+        // so the column leaves it out
+        Label {
+            id: rowProbe
+            visible: false
+            text: "0"
+            font.weight: elementsFont.font.weight
+            font.pixelSize: elementsFont.font.pixelSize
+        }
         // holds the column at elementsSteadyWidth (see above); no height of its own
         Item { Layout.preferredWidth: heroRow.elementsSteadyWidth; implicitHeight: 0 }
         // No margin of its own: the gap after the temperature (headerGap) is held by

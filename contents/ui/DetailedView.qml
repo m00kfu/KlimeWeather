@@ -300,7 +300,11 @@ Item {
                 toolbar: toolbar
                 originX: content.x + headerRow.x
                 leftBound: content.x + headerRow.x + heroRow.x + heroRow.heroTempWidth + Kirigami.Units.largeSpacing * 2
-                pillsLeftBound: content.x + headerRow.x + heroRow.x + heroRow.width + headerRow.spacing * 2
+                // no Weather Elements here: the lines stay clear of where they would start
+                hero: heroRow
+                heroX: content.x + headerRow.x + heroRow.x
+                heroY: content.y + headerRow.y + heroRow.y
+                heroGap: headerRow.spacing * 2
                 locationFontSize: weatherRoot ? weatherRoot.locationFontSize : 26
                 providerFontSize: weatherRoot ? weatherRoot.providerFontSize : 16
                 pillCount: dv.dayCount

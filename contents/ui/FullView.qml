@@ -577,9 +577,11 @@ Item {
                 // them; it only has to stay clear of the temperature.
                 leftBound: content.x + headerRow.x + heroRow.x + heroRow.heroTempWidth + Kirigami.Units.largeSpacing * 2
                 // the layout buttons sit beside the Weather Elements: they stay clear of
-                // them, by the row's spacing and the spacer item's
-                pillsLeftBound: content.x + headerRow.x + heroRow.x + heroRow.width
-                                + headerRow.spacing * 2
+                // those level with them, by the row's spacing and the spacer item's
+                hero: heroRow
+                heroX: content.x + headerRow.x + heroRow.x
+                heroY: content.y + headerRow.y + heroRow.y
+                heroGap: headerRow.spacing * 2
                 locationFontSize: weatherRoot ? weatherRoot.locationFontSize : 26
                 providerFontSize: weatherRoot ? weatherRoot.providerFontSize : 16
                 // the card layout has no day pills: their row stays empty

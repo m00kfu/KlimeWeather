@@ -2176,7 +2176,7 @@ PlasmoidItem {
         clockTimer.restart();
     }
     // The clock as a measurement reads it. The widest text an element can show
-    // (HeaderHero.elementsSteadyWidth, DetailedView.textWidths) is worked out over
+    // (HeaderHero.elementsSteadyWidths, DetailedView.textWidths) is worked out over
     // every hour of the forecast, and the Date, Moon and weather elements read the
     // clock (isCurrentSample): a binding that reads clockMs runs again on every
     // tick, so those ran each minute, popup open or not. measureSteady runs `fn`
@@ -3198,7 +3198,7 @@ PlasmoidItem {
     // provider can't supply just stays NaN and reads as "—" everywhere.
     // True while applyWeather writes a forecast's values one by one. The passes that
     // measure every hour's readings (DetailedView.textWidths, HeaderHero
-    // .elementsSteadyWidth) read nearly all of them, so each value written ran them
+    // .elementsSteadyWidths) read nearly all of them, so each value written ran them
     // again: 15 to 19 passes for one switch of forecast, most of a second with every
     // Details element shown. They hold their last result until it is false again.
     property bool applyingWeather: false

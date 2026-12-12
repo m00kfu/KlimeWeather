@@ -26,7 +26,7 @@ Item {
 
     readonly property bool isName: elementId === "location" || elementId === "condition"
     readonly property bool isReading: elementId !== "icon" && elementId !== "temp" && !isName
-    readonly property var parts: isReading && weatherRoot ? weatherRoot.panelMetricParts(elementId) : []
+    readonly property var parts: isReading && weatherRoot ? weatherRoot.panelMetricParts(elementId, Kirigami.Theme.textColor) : []
     readonly property string text: {
         if (!weatherRoot) return "";
         if (elementId === "temp") return weatherRoot.temperatureText;
@@ -95,10 +95,13 @@ Item {
     // its own overcast-night artwork)
     readonly property string _override: weatherRoot && weatherRoot.heroCode === 3 && weatherRoot.heroDay === 0
                                         ? "wi-night-alt-partly-cloudy" : ""
+    // Panel's own light/dark surface check so panel icons keep light-theme cloud
+    // outlines even when fadedLightText switches a high-transparency popup to dark.
+    readonly property bool _panelLight: !!weatherRoot && weatherRoot._isDark(Kirigami.Theme.textColor)
     // the custom Element folder's icon, while it is the one to show
     readonly property string _elementSource: _hasIcon && weatherRoot.panelColorIcon && weatherRoot.iconPackIsMask
         ? weatherRoot.elementWeatherIcon(weatherRoot.heroCode, weatherRoot.heroDay, weatherRoot.heroCloud,
-                                         true, _override || undefined) : ""
+                                         true, _override || undefined, _panelLight) : ""
     // the custom Element folder lacks the icon (see the Image below)
     property bool _elementMissing: false
     on_ElementSourceChanged: _elementMissing = false
@@ -126,9 +129,9 @@ Item {
         if (_boldStyle)
             return weatherRoot.boldWeatherIcon(_boldStyle, _override || weatherRoot.conditionStem(code, day, cloud),
                                                Kirigami.Theme.textColor);
-        if (_source === "pack") return weatherRoot.conditionIcon(code, day, cloud, _override || undefined);
+        if (_source === "pack") return weatherRoot.conditionIcon(code, day, cloud, _override || undefined, _panelLight);
         if (_source === "element") return _elementSource;
-        return weatherRoot.conditionIcon(-1, 1, NaN);
+        return weatherRoot.conditionIcon(-1, 1, NaN, undefined, _panelLight);
     }
     Component {
         id: iconComponent

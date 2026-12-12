@@ -86,11 +86,9 @@ Item {
     // ── Reset all settings ──
     // Every setting goes back to its default from main.xml (the configuration holds
     // each one's default as "<key>Default"), except what isn't a preference: where
-    // the widget is — its location and the saved ones — and one-time markers whose
-    // reset would run an old migration again.
+    // the widget is — its location and the saved ones.
     readonly property var keptOnReset: ["latitude", "longitude", "locationName", "locationTimezone",
-                                        "locationConfigured", "savedLocations",
-                                        "simpleHourly"]
+                                        "locationConfigured", "savedLocations"]
     function resetAllSettings() {
         var c = Plasmoid.configuration, keys = c.keys(), has = {}, i, k;
         for (i = 0; i < keys.length; ++i) has[keys[i]] = true;

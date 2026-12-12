@@ -45,10 +45,13 @@ Item {
     // weather icon pack's, as everywhere else.
     property var elementColored: undefined
     readonly property bool _asElement: elementColored !== undefined && !!weatherRoot
+    // Light-surface check on this item's own visual tree (so PanelTooltip keeps its
+    // light-theme cloud outline even when fadedLightText switches the popup dark).
+    readonly property bool _localLight: !!weatherRoot && weatherRoot._isDark(Kirigami.Theme.textColor)
     // the Element icon pack's Meteocons style, null for its custom folder
     readonly property var _elementPack: _asElement ? weatherRoot.elementWeatherPack(elementColored) : null
     // the custom Element folder's icon, while it has one (else the weather icon pack's)
-    readonly property string _elementWanted: _asElement ? weatherRoot.elementWeatherIcon(code, day, cloud, elementColored) : ""
+    readonly property string _elementWanted: _asElement ? weatherRoot.elementWeatherIcon(code, day, cloud, elementColored, undefined, _localLight) : ""
     property bool _elementMissing: false
     on_ElementWantedChanged: _elementMissing = false
     // a missing local file fails while the source is still being bound: set a turn
@@ -61,12 +64,12 @@ Item {
     readonly property real zoom: !weatherRoot ? 1
         : _element ? weatherRoot.iconZoom(code, day, _elementPack !== null) : weatherRoot.iconZoom(code, day)
     readonly property string animSource: !(animate && weatherRoot) ? ""
-        : _element ? weatherRoot.elementWeatherIconAnimated(code, day, cloud, elementColored)
-        : weatherRoot.conditionIconAnimated(code, day, cloud)
+        : _element ? weatherRoot.elementWeatherIconAnimated(code, day, cloud, elementColored, _localLight)
+        : weatherRoot.conditionIconAnimated(code, day, cloud, _localLight)
 
     // ── the static icon ──
     readonly property string stillSource: !weatherRoot ? "weather-none-available"
-        : _element ? _elementWanted : weatherRoot.conditionIcon(code, day, cloud)
+        : _element ? _elementWanted : weatherRoot.conditionIcon(code, day, cloud, undefined, _localLight)
     // a file (bundled or custom pack) rather than an icon-theme name
     readonly property bool _stillIsFile: stillSource.indexOf("file:") === 0
     // The software renderer can't run shaders: no tint effect, and VectorImage's

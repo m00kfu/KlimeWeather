@@ -1828,7 +1828,8 @@ msgstr ""
 msgid "Also active:"
 msgstr ""
 
-#: contents/ui/main.qml:1028 contents/ui/main.qml:1683
+#: contents/ui/main.qml:1369
+msgctxt "@label snowfall too little to give as a figure"
 msgid "light"
 msgstr ""
 

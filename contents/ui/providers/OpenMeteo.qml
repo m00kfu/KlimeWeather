@@ -60,8 +60,12 @@
  * here (see Open-Meteo's parse).
  * Missing values are NaN (never undefined) so the isNaN() guards downstream hold.
  *
- * A provider also declares one capability the fetch lifecycle acts on:
- *   conditional     — send If-Modified-Since and honour 304 (met.no requires it)
+ * A provider also declares capabilities the widget acts on:
+ *   conditional     — send If-Modified-Since and honour 304 (met.no requires it);
+ *                     the fetch lifecycle reads it
+ *   reportsSleet    — its codes tell sleet from rain (68/69/83/84), so its rain is
+ *                     taken as rain; without it, main.qml's precipAwareCode turns rain
+ *                     just above freezing into sleet (providerReportsSleet)
  */
 import QtQuick
 
@@ -81,6 +85,9 @@ QtObject {
 
     // No conditional-request obligation.
     readonly property bool conditional: false
+    // Its weather_code never carries sleet: rain, snow, or freezing rain where the
+    // model has a freezing-rain field (WeatherCode.swift).
+    readonly property bool reportsSleet: false
 
     // ── The forecast model ──
     // Which of Open-Meteo's models to forecast with (the forecast in use, see

@@ -38,8 +38,7 @@ PlasmoidItem {
     function setKeepOpen(v) { Plasmoid.configuration.keepOpen = v; }
     // The popup's layout, picked with the buttons under the location, in this order:
     // "cards" the Daily forecast, "graph" the Weather graph, "details" the Detailed
-    // view. Never picked, the Daily forecast (start-up stores it, see
-    // Component.onCompleted).
+    // view. Never picked (empty), the Daily forecast.
     readonly property var popupLayouts: ["cards", "graph", "details"]
     readonly property string popupLayout: {
         var l = Plasmoid.configuration.popupLayout || "";
@@ -452,92 +451,77 @@ PlasmoidItem {
         restoreMode: Binding.RestoreBindingOrValue
     }
     // The blurred copy of the wallpaper, an item of its own under the frame, stays: a
-    // faded frame shows the wallpaper frosted behind it, as a faded popup does (the
-    // window manager blurs what is behind a popup). It fades along, or a fully
-    // transparent frame left a blurred box on the wallpaper; under the full frame,
-    // where nothing of it shows, it isn't drawn at all.
+    // faded frame shows the wallpaper lightly frosted behind it. Plasma's
+    // BasicAppletContainer draws it as a MultiEffect with the style's contrast - 1
+    // (-0.8 for a contrast of 0.2), which pulls the wallpaper most of the way to flat
+    // mid-grey: the washed-out look. It also gives it the style's saturation - 1 (+0.7
+    // for the usual 1.7), which turns dark colours vivid: a navy night sky glows bright
+    // blue. Both 0 here, so the wallpaper keeps its own colours. The blur itself is an
+    // inner MultiEffect (the outer one's source); Plasma's blurMax of 128 (a spread of
+    // about 33 px) carries bright spots of the wallpaper, stars, lit clouds, far into
+    // the dark around them. A blurMax of 32 (about 8 px) only softens the detail and
+    // leaves the dark areas dark; lighter than KWin's popup blur (about 100 px), on
+    // purpose. The blur is drawn in full while the frame is translucent (1–99%), so no
+    // sharp wallpaper detail shows through the frame; at 0% (solid) and 100%
+    // (frameless) it is off.
     readonly property Item desktopFrameBlur: desktopFrame && desktopFrame.maskItem ? desktopFrame.maskItem : null
+    readonly property Item desktopFrameBlurSource: desktopFrameBlur && desktopFrameBlur.source ? desktopFrameBlur.source : null
     Binding {
         target: root.desktopFrameBlur
         when: root.desktopFrameBlur !== null
         property: "opacity"
-        value: root.backgroundOpacity < 1 ? root.backgroundOpacity : 0
+        value: root.backgroundOpacity > 0 && root.backgroundOpacity < 1 ? 1 : 0
         restoreMode: Binding.RestoreBindingOrValue
     }
-    // With the frame faded out completely the widget's text sits on the wallpaper: light
-    // text then, as Plasma gives its frameless widgets (the colours the desktop uses for
-    // a ShadowBackground applet), and what fullRep's drop shadow is made for. Any frame
-    // showing keeps the theme's own colours, which match it. Set on the widget itself,
-    // so lightTheme and everything below follow; its menus and tooltips take their
-    // background from the same colours, so they turn dark along with the light text.
-    // A light theme's dark text turns light sooner, from lightTextTransparency on: the
-    // wallpaper then shows through more than the light frame does, and dark text over
-    // it needed a light halo, which blurred every glyph and icon. Below it, on dark and
-    // mid-tone wallpapers alike, dark text with no halo read better than light.
+    Binding {
+        target: root.desktopFrameBlur
+        when: root.desktopFrameBlur !== null && "contrast" in root.desktopFrameBlur
+        property: "contrast"
+        value: 0
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: root.desktopFrameBlur
+        when: root.desktopFrameBlur !== null && "saturation" in root.desktopFrameBlur
+        property: "saturation"
+        value: 0
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    Binding {
+        target: root.desktopFrameBlurSource
+        when: root.desktopFrameBlurSource !== null && "blurMax" in root.desktopFrameBlurSource
+        property: "blurMax"
+        value: 32
+        restoreMode: Binding.RestoreBindingOrValue
+    }
+    // Whether this widget instance fades its own background: embedded on the desktop,
+    // or a standalone panel popup (not the System Tray, whose popup is shared with
+    // other widgets).
+    readonly property bool fadesOwnBackground: planar || !inSystemTray
+    // Live Window and Complementary palette values pushed up from fullRep (the item
+    // that actually lives inside the visible desktop or popup window; probes placed on
+    // root never sync on a panel because PlasmoidItem itself isn't visible there and
+    // KirigamiPlasmaStyle skips syncColors() on invisible items).
+    property bool  _fullWindowLight: false
+    property color _fullWindowText: Kirigami.Theme.textColor
+    property color _fullFadedText: "#fcfcfc"
+    // On a light theme, once the frame is faded from lightTextTransparency on (70–100%),
+    // what sits behind the widget shows through more than the light frame does, and dark
+    // text over it needed a light halo, which blurred every glyph and icon. Switch to
+    // light Complementary text + fullRep's drop shadow there, while keeping dark themes
+    // on their own palette all the way to 100% (they already have light text).
+    // Applied ONLY on fullRep's inner viewTheme (never on root, whose child CompactApplet
+    // hosts the panel bar's CompactView — touching root.Kirigami.Theme turned panel bar
+    // icons and fonts white on a light panel). Menus and tooltips inside viewTheme
+    // inherit its colours, so they turn dark along with the light text.
     readonly property int lightTextTransparency: 70
-    readonly property bool desktopLightText: planar && (backgroundOpacity <= 0
-            || (Math.round((1 - backgroundOpacity) * 100) >= lightTextTransparency
-                && _isDark(themeProbe.Kirigami.Theme.textColor)))
-    Binding {
-        target: root.Kirigami.Theme
-        when: root.desktopLightText
-        property: "colorSet"
-        value: Kirigami.Theme.Complementary
-        restoreMode: Binding.RestoreBindingOrValue
-    }
-    Binding {
-        target: root.Kirigami.Theme
-        when: root.desktopLightText
-        property: "inherit"
-        value: false
-        restoreMode: Binding.RestoreBindingOrValue
-    }
-    // Plasma styles whose metadata names no X-Plasma-API of 5 or later count as made for
-    // Plasma 4, and libplasma answers every colour set but Window with the Button colours
-    // for them, so on a light colour scheme the light text above comes out dark.
-    // complementaryProbe reads what the style gives for Complementary: text that isn't
-    // light means the style left it out, and the widget then takes the complementary
-    // colours Breeze's colour schemes have. Set the whole time the widget has light text,
-    // from the probe when the style is fine: a colour taken away while the widget keeps
-    // colours of its own reads transparent until Plasma next refreshes them, while one
-    // taken away as the widget goes back to its parent's colours is simply dropped.
-    Item {
-        id: complementaryProbe
-        // Visible on the desktop, though without a size: Plasma refreshes only a visible
-        // item's colours. Off on the panel/tray where desktopLightText is never active.
-        visible: root.planar
-        Kirigami.Theme.inherit: false
-        Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
-    }
-    // The theme's own text colour, which the colours set below don't reach: dark on a
-    // light theme. Visible for the same reason as complementaryProbe.
-    Item {
-        id: themeProbe
-        visible: root.planar
-        Kirigami.Theme.inherit: false
-        Kirigami.Theme.colorSet: Kirigami.Theme.Window
-    }
-    readonly property bool _styleHasComplementary: !_isDark(complementaryProbe.Kirigami.Theme.textColor)
-    readonly property var _probeTheme: complementaryProbe.Kirigami.Theme
-    // undefined resets a colour, back to the one the widget's colour set gives
-    Kirigami.Theme.textColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.textColor : "#fcfcfc"
-    Kirigami.Theme.disabledTextColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.disabledTextColor : "#a1a9b1"
-    Kirigami.Theme.backgroundColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.backgroundColor : "#2a2e32"
-    Kirigami.Theme.alternateBackgroundColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.alternateBackgroundColor : "#1b1e20"
-    Kirigami.Theme.activeTextColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.activeTextColor : "#3daee9"
-    Kirigami.Theme.linkColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.linkColor : "#1d99f3"
-    Kirigami.Theme.negativeTextColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.negativeTextColor : "#da4453"
-    Kirigami.Theme.neutralTextColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.neutralTextColor : "#f67400"
-    Kirigami.Theme.positiveTextColor: !desktopLightText ? undefined
-        : _styleHasComplementary ? _probeTheme.positiveTextColor : "#27ae60"
+    readonly property bool fadedLightText: fadesOwnBackground
+            && Math.round((1 - backgroundOpacity) * 100) >= lightTextTransparency
+            && _fullWindowLight
+    // The full view's active text colour (desktop widget or popup), separate from
+    // root.Kirigami.Theme so the panel bar (CompactView) is never affected.
+    readonly property color viewTextColor: fadedLightText ? _fullFadedText
+        : fadesOwnBackground ? _fullWindowText : Kirigami.Theme.textColor
     // The widget used to start frameless on the desktop, with edit mode's "Show
     // Background" button to add the frame. A frame shown and then hidden again with it
     // stays hidden: as a fully transparent background, the one switch left. The
@@ -1032,7 +1016,7 @@ PlasmoidItem {
     readonly property var _pollenEdges: ({ alder: [1, 11, 70, 250], birch: [1, 11, 70, 300],
                                            grass: [1, 20, 50, 150], mugwort: [1, 6, 15, 50],
                                            ragweed: [1, 6, 11, 40], olive: [1, 51, 201, Infinity] })
-    readonly property var pollenColors: [Kirigami.Theme.textColor, "#43a047", "#a89200", "#ef6c00", "#e53935"]
+    readonly property var pollenColors: [viewTextColor, "#43a047", "#a89200", "#ef6c00", "#e53935"]
     function pollenBand(type, v) {
         var e = _pollenEdges[type], r = Math.round(v), b = 0;
         for (var i = 0; i < e.length; ++i) if (r >= e[i]) b = i + 1;
@@ -1327,14 +1311,16 @@ PlasmoidItem {
             // slot's fallback (if any) takes over.
             return precipAmtStr(m.precipAmt);
         case "snow": {
-            var s = snowfallStr(m.snow, true);
+            var s = snowfallStr(m.snow, true, m.precipAmt);
             if (s.length > 0) return s;
-            // Snow-coded hour but sub-0.1 cm: the card shows a snow ICON (gated on
+            // Snow-coded hour whose snow gives no figure (a trace in a mostly rainy
+            // hour, see snowLabelled): the card shows a snow ICON (gated on
             // precipAwareCode), so the readout must say snow too — else it blanks
             // and the fallback paints a raindrop over a snowing hour. "light" is
-            // the honest floor (same wording snowfallStr uses for tiny amounts).
+            // the honest floor, under the one snowfallStr starts at.
             var c = precipAwareCode(m.code, m.precip, m.precipAmt, m.snow, m.temp);
-            if ((c >= 71 && c <= 77) || c === 85 || c === 86) return i18n("light");
+            if ((c >= 71 && c <= 77) || c === 85 || c === 86)
+                return i18nc("@label snowfall too little to give as a figure", "light");
             return "";
         }
         case "humidity":  return isNaN(m.humidity) ? "" : (Math.round(m.humidity) + "%");
@@ -1492,13 +1478,14 @@ PlasmoidItem {
         return { kind: "steady", arrow: "\u2192", color: "", delta: delta, isForecast: isForecast,
                  label: i18nc("@info barometric pressure tendency", "Steady") };
     }
-    function pressureWithTrend(hPa, hourSample, colored) {
+    // `base`: the surface's text colour, for the dimmed steady arrow (see _dim)
+    function pressureWithTrend(hPa, hourSample, colored, base) {
         var s = pressureStr(hPa);
         if (!s) return "";
         var tr = pressureTrend(hourSample);
         if (!tr) return s;
         var arrow = (colored === true && tr.color) ? _tint(tr.arrow, tr.color, true)
-                  : (tr.kind === "steady" ? _dim(tr.arrow) : tr.arrow);
+                  : (tr.kind === "steady" ? _dim(tr.arrow, base) : tr.arrow);
         return s + "&#160;" + arrow;
     }
 
@@ -1511,7 +1498,7 @@ PlasmoidItem {
     }
     function sunshineStr(sec) { return isNaN(sec) ? "" : _durationHM(sec); }
     function sunshineColor(sec, day) {
-        if (isNaN(sec) || sec < 60) return Kirigami.Theme.textColor;
+        if (isNaN(sec) || sec < 60) return viewTextColor;
         var poss = 10 * 3600;
         if (day && day.sunrise && day.sunset) {
             var span = (new Date(day.sunset).getTime() - new Date(day.sunrise).getTime()) / 1000;
@@ -1531,9 +1518,9 @@ PlasmoidItem {
         var r = Math.round(Math.max(0, wm2));
         return r <= 0 ? 0 : r < 200 ? 1 : r < 500 ? 2 : r < 800 ? 3 : 4;
     }
-    readonly property var _solarColors: [Kirigami.Theme.textColor, "#b8893a", "#c99210", "#ef6c00", "#e53935"]
+    readonly property var _solarColors: [viewTextColor, "#b8893a", "#c99210", "#ef6c00", "#e53935"]
     function solarColor(wm2) {
-        return isNaN(wm2) ? Kirigami.Theme.textColor : _solarColors[solarBand(wm2)];
+        return isNaN(wm2) ? viewTextColor : _solarColors[solarBand(wm2)];
     }
     function solarLevel(wm2) {
         return [i18nc("@info solar irradiance level", "None"),
@@ -1553,7 +1540,7 @@ PlasmoidItem {
         return id === "airQuality" || id === "pollen" || id === "pressure"
             || id === "cloud" || id === "uv" || id === "wind"
             || id === "sunshine" || id === "solar"
-            || (id === "snowSum" && providerId !== "metno");
+            || id === "snowSum";
     }
     function metricDetail(id, dayIdx, hourSample) {
         switch (id) {
@@ -1588,6 +1575,9 @@ PlasmoidItem {
         if (isNaN(metres)) return "";
         return _tint(snowDepthStr(metres), precipColor, colored === true && metres >= 0.001);
     }
+    // The snowfall element's tooltip: the snow depth at the hour and the day's
+    // deepest (Open-Meteo forecasts depth; met.no doesn't), and the hour's own
+    // snowfall, for both providers.
     function snowDetail(dayIdx, hourSample) {
         var h = hourSample || currentHourSample;
         var depth = h && h.snowDepth !== undefined && h.snowDepth !== null ? h.snowDepth : NaN;
@@ -1600,7 +1590,6 @@ PlasmoidItem {
                 if (isNaN(maxDepth) || s.snowDepth > maxDepth) { maxDepth = s.snowDepth; maxIso = s.time; }
             }
         }
-        if (isNaN(depth) && isNaN(maxDepth)) return "";
         var whenWord = (dayIdx !== undefined && dayIdx > 0) ? dayName(dayIdx) : i18n("Today");
         var showPeak = !isNaN(maxDepth) && (isNaN(depth) || snowDepthStr(maxDepth) !== snowDepthStr(depth));
         var col3 = showPeak && maxIso ? "<td></td>" : "";
@@ -1615,10 +1604,13 @@ PlasmoidItem {
                   + (maxIso ? "<td>&nbsp;&nbsp;" + i18nc("at a clock time", "at %1", formatHour(maxIso)) + "</td>" : "") + "</tr>";
         }
         var hrSnow = h && h.snow !== undefined && h.snow !== null ? h.snow : NaN;
-        if (!isNaN(hrSnow) && hrSnow >= 0.1) {
+        var hrAmt = h && h.precipAmt !== undefined && h.precipAmt !== null ? h.precipAmt : NaN;
+        if (!isNaN(hrSnow) && snowLabelled(hrSnow, hrAmt)) {
             rows += "<tr><td>" + (isCurrentSample(hourSample) ? i18n("Current") : i18n("This hour"))
-                  + "</td><td align=\"right\">&nbsp;&nbsp;" + _snowAmount(hrSnow, true) + "</td>" + col3 + "</tr>";
+                  + "</td><td align=\"right\">&nbsp;&nbsp;" + _snowAmount(hrSnow, true, hrAmt) + "</td>" + col3 + "</tr>";
         }
+        // nothing to show: no depth (met.no forecasts none) and no snow this hour
+        if (!rows) return "";
         return "<b>" + i18n("Snowfall (%1)", whenWord) + "</b><table cellspacing=\"0\" cellpadding=\"1\">"
              + rows + "</table>";
     }
@@ -1974,22 +1966,28 @@ PlasmoidItem {
         var num = imperial ? v.toFixed(2) : ("" + (Math.round(v * 10) / 10));
         return num + (imperial ? " in" : " mm") + (perHour ? "/h" : "");
     }
-    // Snowfall (cm) → an HONEST, coarse label. Snow depth is a ballpark: it's
-    // derived from water with a FIXED snow:liquid ratio while real ratios swing
-    // 5:1–20:1 (see DEVELOPMENT), so a tenths digit is fake precision. Three
-    // tiers: ~0 → "0", a real-but-tiny amount → "light", else round to the
-    // nearest half-unit. Inches with the precipitation unit (½-inch buckets: "½ in").
-    function snowfallStr(cm, blankZero) {
+    // Snowfall (cm) → a label no finer than the figure can bear. Snow depth is a
+    // ballpark: it's derived from water with a FIXED snow:liquid ratio while real
+    // ratios swing 5:1–20:1 (see DEVELOPMENT). Under half a unit it is
+    // given to the nearest tenth (0.1–0.4 cm, or 0.1–0.4 in with the precipitation
+    // unit): before, everything under a quarter read "light", so an hour of 0.14 cm
+    // and one of 0.21 cm looked alike and the graph merged runs of them into one
+    // label. From half a unit up, the nearest half-unit ("0.5 cm", "1.5 cm"; ½-inch
+    // buckets, "½ in", "1½ in"). Under snowLabelFloor → "0", unless `mm`, the hour's
+    // amount, is given and the trace is most of it (snowLabelled): then "0.1 cm".
+    function snowfallStr(cm, blankZero, mm) {
         if (isNaN(cm)) return "";
         var imperial = precipImperial;
         var unit = imperial ? " in" : " cm";
-        // Below the "is it snowing" floor (0.1 cm — same gate SimpleView uses to
-        // decide which columns get a snow label) there's effectively no snow. The
-        // header shows "0"; the graph passes blankZero=true so a column morphing
-        // through ~0 as it fades out blanks instead of flashing "0 in".
-        if (cm < 0.1) return blankZero ? "" : ("0" + unit);
+        // Below snowLabelFloor (the same floor the graph's snow labels start at)
+        // there's effectively no snow, but for a trace that is most of the hour it
+        // came in (snowLabelled). The header shows "0"; the graph passes
+        // blankZero=true so a column morphing through ~0 as it fades out blanks
+        // instead of flashing "0 in".
+        if (!snowLabelled(cm, mm)) return blankZero ? "" : ("0" + unit);
         var v = imperial ? (cm / 2.54) : cm;          // value in display units
-        if (v < 0.25) return i18n("light");           // real but too little to quantify honestly
+        var tenth = Math.max(0.1, Math.round(v * 10) / 10);   // the nearest tenth
+        if (tenth < 0.5) return tenth.toFixed(1) + unit;
         var r = Math.round(v * 2) / 2;                // nearest 0.5
         if (imperial) {                               // ½-inch buckets: "½ in", "1½ in"
             var whole = Math.floor(r);
@@ -1998,13 +1996,53 @@ PlasmoidItem {
         }
         return (r % 1 === 0 ? r.toFixed(0) : r.toFixed(1)) + unit;  // metric: "1 cm", "1.5 cm"
     }
+    // The least snowfall labels give as a figure, and from which the graph's readout
+    // gives an hour's snow rather than its amount: 0.1 cm, the snowfall from which the
+    // icons show snow even over a rain code (snowIconThreshold), so a snow label sits
+    // under a snow icon. With inches, what rounds to a tenth of one (0.05 in): 0.1 cm
+    // is only 0.04 in.
+    readonly property real snowLabelFloor: precipImperial ? 0.05 * 2.54 : snowIconThreshold
+    // The least snowfall that gives a figure at all: what rounds to the first tenth
+    // (0.05 cm → "0.1 cm"). With inches, snowLabelFloor itself.
+    readonly property real snowTraceFloor: precipImperial ? snowLabelFloor : 0.05
+    // Is snow most of an hour's precipitation? Compared as water (snowfall ÷
+    // snowCmPerMm against the hour's amount in mm): more than half of it. With no
+    // amount to compare, any snowfall is. (0.001 mm of slack: 0.07 / 0.7 comes out a
+    // hair over 0.1, so an exact half would otherwise count as more.) precipAwareCode
+    // asks it for the icon and snowLabelled for the labels, so both split an hour the
+    // same way.
+    function snowIsMost(cm, mm) {
+        var water = Math.max(0, cm) / snowCmPerMm;
+        if (!(water >= 0.005)) return false;          // no snow, or none given
+        return isNaN(mm) || water * 2 > mm + 0.001;
+    }
+    // Does an hour's snowfall get a label of its own, rather than its amount? From
+    // snowLabelFloor up, and under it a trace that is most of the hour: Open-Meteo
+    // gives snowfall in steps of 0.07 cm (0.1 mm of water), and met.no's derived snow
+    // comes out the same, so a light-snow hour of 0.1 mm, all of it snow, read
+    // "0.1 mm" in the rain style under a snow icon, between hours labelled in cm. It
+    // reads "0.1 cm" now. A trace in a wetter hour (0.07 cm in 0.6 mm) still gives
+    // the amount: most of that hour is rain. `mm` is the hour's amount; leave it out
+    // for a day's sum or a reading with no hour to weigh it against (then from
+    // snowLabelFloor only).
+    function snowLabelled(cm, mm) {
+        if (cm >= snowLabelFloor) return true;
+        return mm !== undefined && cm >= snowTraceFloor && snowIsMost(cm, mm);
+    }
     // The header's Weather Elements in their text style: the name dimmed, as the
     // Detailed view prints its names (DetailedElement), and the value in the text
     // colour — or its own, coloured — over it. Styled text.
-    readonly property color _nameColor: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
-                                                Kirigami.Theme.textColor.b, 0.7)
-    function _dim(t) { return "<font color=\"" + _nameColor + "\">" + t + "</font>"; }
-    function _value(t) { return "<font color=\"" + Kirigami.Theme.textColor + "\">" + t + "</font>"; }
+    readonly property color _nameColor: Qt.rgba(viewTextColor.r, viewTextColor.g,
+                                                viewTextColor.b, 0.7)
+    // `base`, optional: the text colour of the surface the text is drawn on, when that
+    // isn't the popup's. The panel bar and its hover tooltip keep the panel's colours
+    // while the popup switches to light text (fadedLightText), so the popup's dimmed
+    // colour drew their steady pressure arrow light on a light panel.
+    function _dim(t, base) {
+        var c = base === undefined ? _nameColor : Qt.rgba(base.r, base.g, base.b, 0.7);
+        return "<font color=\"" + c + "\">" + t + "</font>";
+    }
+    function _value(t) { return "<font color=\"" + viewTextColor + "\">" + t + "</font>"; }
     // rich-text "Label: value" for a metric id (or "" when unavailable / none).
     // dayIdx (optional) selects the day for the daily-total metrics (snowSum /
     // precipSum) so a scrolling view shows the day in focus. hourSample (optional)
@@ -2230,7 +2268,8 @@ PlasmoidItem {
         }
         return "";
     }
-    function metricValue(id, dayIdx, hourSample, colored) {
+    // `base`, optional: the text colour of a surface other than the popup (see _dim)
+    function metricValue(id, dayIdx, hourSample, colored, base) {
         var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) ? dailyData[dayIdx] : null;
         function hourly(field, fallback) { return _at(hourSample, field, fallback); }
         switch (id) {
@@ -2277,7 +2316,7 @@ PlasmoidItem {
         }
         case "pressure": {
             var pa = _displayPressure(hourSample);
-            return isNaN(pa) ? "" : pressureWithTrend(pa, hourSample, colored);
+            return isNaN(pa) ? "" : pressureWithTrend(pa, hourSample, colored, base);
         }
         case "snowSum": {
             var ss = day ? day.snowSum : snowSumToday;
@@ -2367,7 +2406,7 @@ PlasmoidItem {
         // (OwnReadings)
         var flat = FlatReadings.svg[name] || OwnReadings.flat[name];
         if (flat)
-            return _tintedIcon("flat|" + name + "|", flat, tint || Kirigami.Theme.textColor);
+            return _tintedIcon("flat|" + name + "|", flat, tint || viewTextColor);
         return Qt.resolvedUrl("../icons/meteocons/readings/flat/" + name + ".svg");
     }
     // The icon `name` as an Image source (ReadingImage): in colour the Element icon
@@ -2482,9 +2521,9 @@ PlasmoidItem {
         return _tint(precipUnitStr(mm, false), precipColor, colored && shown > 0);
     }
     // A snowfall total ("2 cm") the same way: blue only once it prints above zero
-    // (snowfallStr prints "0" below 0.1 cm).
-    function _snowAmount(cm, colored) {
-        return _tint(snowfallStr(cm), precipColor, colored && cm >= 0.1);
+    // (snowfallStr prints "0" below snowLabelFloor).
+    function _snowAmount(cm, colored, mm) {
+        return _tint(snowfallStr(cm, false, mm), precipColor, colored && snowLabelled(cm, mm));
     }
     function _precipChance(pct, colored) {
         return _tint(Math.round(pct) + "%", precipColor, colored && Math.round(pct) > 0);
@@ -2503,14 +2542,18 @@ PlasmoidItem {
         return (v === undefined || v === null) ? NaN : v;
     }
     // a value in its colour when `colored`, plain otherwise (styled text)
+    // Skip wrapping neutral viewTextColor so panelMetricParts never stamps the
+    // popup's light-text colour onto a light panel bar.
     function _tint(text, color, colored) {
-        return colored ? "<font color=\"" + color + "\">" + text + "</font>" : text;
+        if (!colored || Qt.colorEqual(color, viewTextColor)) return text;
+        return "<font color=\"" + color + "\">" + text + "</font>";
     }
     // Weather Element `id` (the ids of metricText) as icon parts: [{ icon, text }] —
     // usually one, two for sunrise / sunset, none when there is no value. Reads the same
     // hour and day metricText does, with the values coloured when `colored`. A day's
     // total is followed by the day it is for: "1.7 mm (Today)", "(Tue)".
-    function metricParts(id, dayIdx, hourSample, colored) {
+    // `base`, optional: the text colour of a surface other than the popup (see _dim)
+    function metricParts(id, dayIdx, hourSample, colored, base) {
         var day = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length) ? dailyData[dayIdx] : null;
         var whenWord = (dayIdx !== undefined && dayIdx > 0) ? dayName(dayIdx) : i18n("Today");
         switch (id) {
@@ -2567,7 +2610,7 @@ PlasmoidItem {
         }
         case "pressure": {
             var pa = _displayPressure(hourSample);
-            return isNaN(pa) ? [] : [_part("barometer", pressureWithTrend(pa, hourSample, colored))];
+            return isNaN(pa) ? [] : [_part("barometer", pressureWithTrend(pa, hourSample, colored, base))];
         }
         case "sunshine": {
             var ds = day ? day : (dailyData.length ? dailyData[0] : null);
@@ -2625,7 +2668,8 @@ PlasmoidItem {
     // icon parts, for now and today; none when it has no data. Value text is coloured
     // like the popup when the panel's weather-specific font color is on (independent of
     // panelColorIcon, which colours the icons only).
-    function panelMetricParts(id) {
+    // `base`: the panel's text colour (see _dim).
+    function panelMetricParts(id, base) {
         var c = panelColorText;
         switch (id) {
         case "hiLo": {   // today's high and low: "↑ 18°  ↓ 9°"
@@ -2652,7 +2696,7 @@ PlasmoidItem {
             if (isNaN(uvIndex)) return [];
             return [_part("uv-index", uvIndexText(uvIndex, c, false))];
         }
-        case "pressure": return metricParts("pressure", 0, null, c);
+        case "pressure": return metricParts("pressure", 0, null, c, base);
         case "sun":      return metricParts("sun", 0, null, c);
         case "dewPoint": {   // without its level, as the UV index: the panel is short of room
             if (isNaN(dewPoint)) return [];
@@ -3838,9 +3882,9 @@ PlasmoidItem {
     readonly property string iconPackId: iconPacks[Plasmoid.configuration.iconPack]
                                          ? Plasmoid.configuration.iconPack : "meteocons-fill"
     readonly property var _pack: iconPacks[iconPackId]
-    // A light theme: dark text. The colour packs show their light sets (iconPacks), and
-    // the flat Element icons' cloud its outline (_tintedIcon).
-    readonly property bool lightTheme: _isDark(Kirigami.Theme.textColor)
+    // A light theme: dark text in the full view. The colour packs show their light sets
+    // (iconPacks), and the flat Element icons' cloud its outline (_tintedIcon).
+    readonly property bool lightTheme: _isDark(viewTextColor)
     function _isDark(c) {
         return Kirigami.ColorUtils.brightnessForColor(c) === Kirigami.ColorUtils.Dark;
     }
@@ -3849,9 +3893,12 @@ PlasmoidItem {
     readonly property color lightCloudOutline: "#94A3B8"
     // the line style's white clouds and fog on a light theme (LIGHT_LINE, ibid.)
     readonly property color lightLineColor: "#7C8BA1"
-    // A bundled pack's folder, its light set's on a light theme.
-    function _packDir(pack) {
-        return Qt.resolvedUrl(pack.dir) + (pack.light && lightTheme ? "light/" : "");
+    // A bundled pack's folder, its light set's on a light theme (or an explicit
+    // local-surface override, so the panel bar and hover tooltip keep their own
+    // light-theme outlines when fadedLightText turns the popup dark).
+    function _packDir(pack, isLight) {
+        var light = (isLight !== undefined) ? isLight : lightTheme;
+        return Qt.resolvedUrl(pack.dir) + (pack.light && light ? "light/" : "");
     }
     // true when the active pack uses theme names (needs Kirigami.Icon, not Image)
     readonly property bool iconPackIsTheme: _pack.theme === true
@@ -3873,21 +3920,21 @@ PlasmoidItem {
         if (readingIconPack === "custom") return null;
         return iconPacks["meteocons-flat"];
     }
-    function elementWeatherIcon(code, day, cloudCover, colored, stemOverride) {
+    function elementWeatherIcon(code, day, cloudCover, colored, stemOverride, isLight) {
         if (code < 0) return "weather-none-available";
         var stem = stemOverride || conditionStem(code, day, cloudCover);
         var pack = elementWeatherPack(colored);
-        if (pack) return _packDir(pack) + "static/" + stem + ".svg";
-        if (!readingIconDir) return conditionIcon(code, day, cloudCover, stemOverride);
+        if (pack) return _packDir(pack, isLight) + "static/" + stem + ".svg";
+        if (!readingIconDir) return conditionIcon(code, day, cloudCover, stemOverride, isLight);
         // a file URL (the settings store one; a hand-written path becomes one), which
         // ConditionIcon tells from an icon-theme name
         return (readingIconDir.charAt(0) === "/" ? "file://" : "") + readingIconDir + "/" + stem + ".svg";
     }
     // its animated twin, "" for the custom Element folder (no animations)
-    function elementWeatherIconAnimated(code, day, cloudCover, colored) {
+    function elementWeatherIconAnimated(code, day, cloudCover, colored, isLight) {
         var pack = elementWeatherPack(colored);
         if (code < 0 || !pack) return "";
-        return _packDir(pack) + "animated/" + conditionStem(code, day, cloudCover) + ".svg";
+        return _packDir(pack, isLight) + "animated/" + conditionStem(code, day, cloudCover) + ".svg";
     }
     // The popup's shared animated icons (AnimatedIconCache), set by the full
     // representation it lives in; null until then, and in the panel.
@@ -3957,6 +4004,16 @@ PlasmoidItem {
             && ((code >= 71 && code <= 77) || code === 85 || code === 86)
             && !isNaN(cloudCover) && cloudCover >= overcastCloudCover;
     }
+    // Does the forecast's provider tell sleet from rain itself? met.no's symbols do
+    // (lightsleet, sleetshowers, …), so its rain is rain; Open-Meteo's codes never
+    // carry sleet, so its rain just above freezing is the one precipAwareCode turns
+    // into sleet. A capability each provider declares (reportsSleet).
+    readonly property bool providerReportsSleet: !!provider && provider.reportsSleet === true
+    // Centimetres of snow per millimetre of water: Open-Meteo's snowfall is its snow's
+    // water × 0.7 (its docs: 7 cm of snow = 10 mm of water), and MetNo.qml derives
+    // met.no's snow at the same ratio (its own snowCmPerMm). precipAwareCode reads a
+    // snowfall back as water with it.
+    readonly property real snowCmPerMm: 0.7
     function precipAwareCode(code, precip, precipAmt, snow, temp) {
         var snowing = !isNaN(snow) && snow >= snowIconThreshold;
         var freezing = (units === "fahrenheit") ? 32 : 0;
@@ -3969,14 +4026,36 @@ PlasmoidItem {
         var chanceUp   = code <= 3 && ((!isNaN(precip) && precip >= rainIconThreshold)
                                     || (!isNaN(precipAmt) && precipAmt >= rainAmountThreshold));
         var hasPrecip  = precipCode || chanceUp;
-        // Sub-freezing air can't produce liquid rain/drizzle, yet Open-Meteo can
-        // return a plain rain code (or a likely-rain cloudy code) at e.g. -6 °C.
-        // Force snow. SKIP explicit freezing-rain codes (56/57/66/67) — legit
-        // supercooled liquid — and sleet (isSleetCode, Met Norway's): a mixed-phase
-        // forecast made as such.
         var freezingRain = (code === 56 || code === 57 || code === 66 || code === 67);
-        if (!isNaN(temp) && temp <= freezing && hasPrecip && !freezingRain && !isSleetCode(code))
+        // a liquid code: rain, drizzle or rain showers (not freezing rain/drizzle)
+        var liquid = !freezingRain && ((code >= 51 && code <= 65) || (code >= 80 && code <= 82));
+        // At or below freezing, a liquid code with no snowfall to go with it is
+        // FREEZING rain or drizzle: rain falling through a warm layer aloft onto
+        // sub-zero ground, and the provider saying the precipitation is liquid. Open-
+        // Meteo flags it with its own codes (56/57/66/67) only where the model has a
+        // freezing-rain field (GFS has one, GEM and others not), and gives it as plain
+        // rain or drizzle elsewhere. This used to force snow ("sub-freezing air can't
+        // produce liquid rain"): Open-Meteo's archived forecast for the Montreal ice
+        // storm of 5 April 2023 came out as hours of snow and no freezing rain at all.
+        // Drizzle → 56 (57 when dense), rain and showers → 66 (67 when moderate or
+        // heavy); conditionText reads all four "Freezing rain".
+        // A liquid code that comes with snowfall goes by the snow's share of the
+        // hour, as water (snowIsMost): freezing while the snow is at most half of it,
+        // snow once it is more. So a 0.1 mm hour that is all snow (0.07
+        // cm) reads snow, while 2 mm of freezing rain with that 0.07 cm in it stays
+        // freezing rain — the hazard. Neither the 0.1 cm floor (a trace of snow in
+        // real freezing rain read snow) nor "any snowfall" (a snow trace read freezing
+        // rain) gets both. Without an amount to compare, only no snow at all is liquid.
+        // Any other precipitation there is snow, as before: a snow code, or a cloudy
+        // hour the chance upgrades (no phase given). Explicit freezing codes and sleet
+        // (isSleetCode, met.no's) stay as they are: forecasts made as such.
+        if (!isNaN(temp) && temp <= freezing && hasPrecip && !freezingRain && !isSleetCode(code)) {
+            if (liquid && !isNaN(snow) && !snowIsMost(snow, precipAmt)) {
+                if (code <= 55) return code === 55 ? 57 : 56;
+                return (code === 61 || code === 80) ? 66 : 67;
+            }
             return 71;                                // → snow icon (71–77 all map to snow)
+        }
         // Just above freezing (~33–39 °F / 0–4 °C), a RAIN code is the dubious one:
         // liquid rain at near-freezing amid cold air is really wintry MIX (verified
         // across GFS/ECMWF/ICON/wttr/met.no — they split, two independents said
@@ -3986,18 +4065,25 @@ PlasmoidItem {
         // guess never meant; an explicit freezing-rain code stays as it is. A SNOW code
         // here is left ALONE — it's a confident snow forecast, so consistent snow runs at 35–38 °F stay
         // snow instead of being blanket-converted to sleet. See DEVELOPMENT.
+        // Only for a provider that doesn't tell sleet from rain itself (Open-Meteo):
+        // met.no picks sleet with its own temperature thresholds, so its rain here
+        // stays rain (providerReportsSleet).
         // Forecast snowfall wins over that guess, though not over an explicit freezing-
         // rain code: the snow rule below was written for just this band, and never
         // fired while this one came first.
         var mixCeil = (units === "fahrenheit") ? 39 : 4;
         var rainType = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || chanceUp;
-        if (!isNaN(temp) && temp > freezing && temp <= mixCeil && rainType && (!snowing || freezingRain))
+        if (!providerReportsSleet && !isNaN(temp) && temp > freezing && temp <= mixCeil && rainType
+                && (!snowing || freezingRain))
             return freezingRain ? code : (code >= 80 && code <= 82) ? 83 : 68;
         // Near freezing, Open-Meteo can return a RAIN weather_code while still
         // forecasting snowfall (cm). The amount is the honest signal, so trust it
         // over a rain/drizzle/showers code and show snow — keeping the icon in
-        // step with the snow band tint, the snow labels, and the daily total.
-        if (snowing && ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)))
+        // step with the snow band tint, the snow labels, and the daily total. Not
+        // over an explicit freezing-rain code, at any temperature: snow reported with
+        // it is a mixed hour, and freezing rain is the part to warn of (it used to
+        // turn the Montreal storm's two freezing-rain hours into snow).
+        if (snowing && liquid)
             return 71;
         // only override a clear/cloudy code; a high CHANCE or a non-trivial
         // predicted AMOUNT both mean "show precip" (the amount catches hours where
@@ -4054,20 +4140,20 @@ PlasmoidItem {
     // stemOverride (optional) forces a specific wi-* stem for the bundled/custom
     // packs (e.g. the panel substituting its own overcast-night artwork); theme
     // packs ignore both since they use freedesktop names.
-    function conditionIcon(code, day, cloudCover, stemOverride) {
+    function conditionIcon(code, day, cloudCover, stemOverride, isLight) {
         if (code < 0) return "weather-none-available";
         if (_pack.theme) return conditionStemFreedesktop(code, day);
         var stem = stemOverride || conditionStem(code, day, cloudCover);
         if (_pack.custom && Plasmoid.configuration.customIconDir)
             return Plasmoid.configuration.customIconDir + "/" + stem + _pack.ext;
         // bundled pack (or custom with no folder chosen → fall back to the fill style)
-        return _packDir(_pack.dir ? _pack : iconPacks["meteocons-fill"]) + "static/" + stem + ".svg";
+        return _packDir(_pack.dir ? _pack : iconPacks["meteocons-fill"], isLight) + "static/" + stem + ".svg";
     }
     // The animated twin of conditionIcon, or "" when the pack has none. Only
     // ConditionIcon asks for it, and only where a view animates icons.
-    function conditionIconAnimated(code, day, cloudCover) {
+    function conditionIconAnimated(code, day, cloudCover, isLight) {
         if (code < 0 || !_pack.animated) return "";
-        return _packDir(_pack) + "animated/" + conditionStem(code, day, cloudCover) + ".svg";
+        return _packDir(_pack, isLight) + "animated/" + conditionStem(code, day, cloudCover) + ".svg";
     }
     // One-colour variant — the graph's day markers without their colours, which tint
     // it to the text colour: Meteocons' monochrome icon, or the system theme's or the
@@ -4198,7 +4284,7 @@ PlasmoidItem {
     function feelsColor(val) {
         var ft = (val === undefined) ? apparentTemp : val;
         if (isNaN(ft) || isNaN(highTemp) || isNaN(lowTemp) || highTemp === lowTemp)
-            return Kirigami.Theme.textColor;
+            return viewTextColor;
         var t = (ft - lowTemp) / (highTemp - lowTemp);
         return t >= 0.5 ? "#ff6e40" : "#42a5f5";
     }
@@ -4213,7 +4299,7 @@ PlasmoidItem {
     }
     function humidityColor(val) {
         var h = (val === undefined) ? humidity : val;
-        return isNaN(h) ? Kirigami.Theme.textColor : _humidityColors[humidityBand(h)];
+        return isNaN(h) ? viewTextColor : _humidityColors[humidityBand(h)];
     }
     // Dew point: how muggy the air feels, in the usual comfort bands of the value as
     // printed — dry (under 10 °C) sand, comfortable teal, muggy (from 16 °C) orange and
@@ -4225,12 +4311,12 @@ PlasmoidItem {
     }
     function dewColor(val) {
         var d = (val === undefined) ? dewPoint : val;
-        return isNaN(d) ? Kirigami.Theme.textColor : _dewColors[dewBand(d)];
+        return isNaN(d) ? viewTextColor : _dewColors[dewBand(d)];
     }
     // UV: official WHO exposure-category colors (and uvLevel's categories).
     function uvColor(val) {
         var uv = (val === undefined) ? uvIndex : val;
-        if (isNaN(uv)) return Kirigami.Theme.textColor;
+        if (isNaN(uv)) return viewTextColor;
         uv = Math.round(uv * 10) / 10;   // as printed, so the colour and the level agree
         if (uv <= 2)  return "#43a047";
         if (uv <= 5)  return "#eab308";
@@ -4247,46 +4333,15 @@ PlasmoidItem {
         if (!inSystemTray && _detectInSystemTray()) inSystemTray = true;
         _syncExtendedTooltip(false);
         _keepHiddenBackground();
-        // The graph zoom used to be a two-way switch; carry a 12-hour choice over to
-        // the three-level setting, and clear the old key so this happens only once.
-        if (Plasmoid.configuration.simpleHourly) {
-            Plasmoid.configuration.graphZoom = 0;
-            Plasmoid.configuration.simpleHourly = false;
-        }
-        // The settings that replaced older ones, carried over once from what those
-        // held, which are then cleared so this happens only once (see main.xml for
-        // each). The ones that shipped in a release keep a "never chosen" default for
-        // this: a stored value can't be told apart from a choice of the new default.
-        // Remove each with its older settings a release or two on.
+        // The forecast settings that replaced older ones, carried over once from what
+        // those held, which are then cleared so this happens only once (see main.xml).
+        // Remove this, with the older settings, a release or two on.
         var c = Plasmoid.configuration;
-        // The layout: the older switch between the first two layouts decides.
-        if (!c.popupLayout)
-            c.popupLayout = c.simpleLayout ? "graph" : "cards";
-        if (c.simpleLayout !== c.simpleLayoutDefault)
-            c.simpleLayout = c.simpleLayoutDefault;
-        // The clock: the older "Use 24-hour time" checkbox was on by default, so only
-        // a cleared box can have been a choice — that one stays 12-hour, everything
-        // else follows the system.
-        if (c.clockFormat < 0)
-            c.clockFormat = c.use24Hour === false ? 1 : 0;
-        if (c.use24Hour !== c.use24HourDefault)
-            c.use24Hour = c.use24HourDefault;
-        // The Panel Elements, never edited: what the older "Panel display" showed,
-        // stored where it differs from the default list.
-        if (!c.panelElements) {
-            var olderPanel = PanelElements.stringify(PanelElements.fromOlderDisplay(
-                c.panelDisplay ?? -1, c.panelDetailed === true, c.panelSecondLine ?? 0));
-            if (olderPanel !== PanelElements.stringify(PanelElements.parse("")))
-                c.panelElements = olderPanel;
-        }
-        if (c.panelDisplay !== c.panelDisplayDefault) c.panelDisplay = c.panelDisplayDefault;
-        if (c.panelDetailed !== c.panelDetailedDefault) c.panelDetailed = c.panelDetailedDefault;
-        if (c.panelSecondLine !== c.panelSecondLineDefault) c.panelSecondLine = c.panelSecondLineDefault;
-        // The forecast: the Open-Meteo model becomes the default forecast, and MET
-        // Norway, which the source button used to switch to, stays the alternative —
-        // in use if it was. Neither older setting shipped with another default, so
-        // here the default means never chosen. (The default forecast first: a new one
-        // makes it the forecast in use, see onDefaultSourceIdChanged.)
+        // The Open-Meteo model becomes the default forecast, and MET Norway, which the
+        // source button used to switch to, stays the alternative — in use if it was.
+        // Neither older setting shipped with another default, so here the default
+        // means never chosen. (The default forecast first: a new one makes it the
+        // forecast in use, see onDefaultSourceIdChanged.)
         if (c.openMeteoModel !== c.openMeteoModelDefault) {
             if (c.forecastSource === c.forecastSourceDefault)
                 c.forecastSource = c.openMeteoModel;
@@ -4296,20 +4351,6 @@ PlasmoidItem {
             if (c.weatherProvider === "metno")
                 c.alternativeActive = true;
             c.weatherProvider = c.weatherProviderDefault;
-        }
-        // Each layout used to keep its own day count. When any was set, carry the
-        // count of the layout in use over to Forecast days, unless that was already
-        // set (it is then left as it is). Forecast days never shipped with another
-        // default, so here the default itself means never chosen.
-        if (c.dailyDays !== c.dailyDaysDefault || c.simpleDailyDays !== c.simpleDailyDaysDefault
-                || c.detailedViewDays !== c.detailedViewDaysDefault) {
-            var oldDays = c.popupLayout === "graph" ? c.simpleDailyDays
-                        : c.popupLayout === "details" ? c.detailedViewDays : c.dailyDays;
-            if (!(c.forecastDays > 0) || c.forecastDays === c.forecastDaysDefault)
-                c.forecastDays = Math.max(1, Math.min(10, oldDays || c.forecastDaysDefault));
-            c.dailyDays = c.dailyDaysDefault;
-            c.simpleDailyDays = c.simpleDailyDaysDefault;
-            c.detailedViewDays = c.detailedViewDaysDefault;
         }
         // Air quality, visibility and pollen, new elements: at the end of an edited
         // Detailed view list too, once (a list never edited has them already). Taken
@@ -4619,21 +4660,83 @@ PlasmoidItem {
         Layout.preferredHeight: root.planar ? _deskH : _holdH > 0 ? _holdH
                               : (_dragH > 0 ? _dragH : (savedH > 0 ? savedH : implicitHeight))
 
-        // On the desktop, with its frame faded (Background transparency), the widget
-        // floats over the wallpaper, so its light text can wash out on bright/busy
+        // fullRep itself ALWAYS holds the Plasma style's unmodified Window palette
+        // (never custom-overridden) for two reasons:
+        //  1) root._fullWindowLight / _fullWindowText read live colours from this
+        //     visible item inside the desktop or popup window (not root, which is
+        //     hidden on a panel so KirigamiPlasmaStyle skips syncing probes there);
+        //  2) child `viewTheme` always has a real parent PlatformTheme to inherit back
+        //     from when `fadedLightText` turns off — inside AppletPopup, fullRep has
+        //     no ancestor PlatformTheme, so overriding fullRep directly left custom
+        //     colours stuck when transparency dropped back below 70%.
+        Kirigami.Theme.inherit: !root.fadesOwnBackground
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+
+        // Plasma styles whose metadata names no X-Plasma-API of 5 or later count as
+        // made for Plasma 4, and libplasma answers every colour set but Window with
+        // the Button colours for them, so on a light colour scheme Complementary text
+        // comes out dark. complementaryProbe lives inside fullRep so Plasma actually
+        // syncs its colours whenever fullRep is visible; if its text isn't light on a
+        // dark background, fall back to Breeze's dark complementary colours.
+        Item {
+            id: complementaryProbe
+            visible: root.fadesOwnBackground
+            Kirigami.Theme.inherit: false
+            Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
+        }
+        readonly property bool _styleHasComplementary:
+            !root._isDark(complementaryProbe.Kirigami.Theme.textColor)
+            && root._isDark(complementaryProbe.Kirigami.Theme.backgroundColor)
+        readonly property var _probeTheme: complementaryProbe.Kirigami.Theme
+        readonly property color _fadedTextColor: _styleHasComplementary ? _probeTheme.textColor : "#fcfcfc"
+        readonly property color _fadedDisabledTextColor: _styleHasComplementary ? _probeTheme.disabledTextColor : "#a1a9b1"
+        readonly property color _fadedBackgroundColor: _styleHasComplementary ? _probeTheme.backgroundColor : "#2a2e32"
+        readonly property color _fadedAlternateBackgroundColor: _styleHasComplementary ? _probeTheme.alternateBackgroundColor : "#1b1e20"
+        readonly property color _fadedActiveTextColor: _styleHasComplementary ? _probeTheme.activeTextColor : "#3daee9"
+        readonly property color _fadedLinkColor: _styleHasComplementary ? _probeTheme.linkColor : "#1d99f3"
+        readonly property color _fadedNegativeTextColor: _styleHasComplementary ? _probeTheme.negativeTextColor : "#da4453"
+        readonly property color _fadedNeutralTextColor: _styleHasComplementary ? _probeTheme.neutralTextColor : "#f67400"
+        readonly property color _fadedPositiveTextColor: _styleHasComplementary ? _probeTheme.positiveTextColor : "#27ae60"
+
+        // Push fullRep's live Window & Complementary colours up to root. Requiring
+        // BOTH dark text AND a light background makes _fullWindowLight immune to
+        // unsynced #000000 probes (before a popup first opens) and to dark themes
+        // with dim or saturated text colours.
+        Binding {
+            target: root
+            property: "_fullWindowLight"
+            value: root._isDark(fullRep.Kirigami.Theme.textColor)
+                   && !root._isDark(fullRep.Kirigami.Theme.backgroundColor)
+        }
+        Binding {
+            target: root
+            when: !Qt.colorEqual(fullRep.Kirigami.Theme.textColor, fullRep.Kirigami.Theme.backgroundColor)
+            property: "_fullWindowText"
+            value: fullRep.Kirigami.Theme.textColor
+        }
+        Binding {
+            target: root
+            property: "_fullFadedText"
+            value: fullRep._fadedTextColor
+        }
+
+        // With the frame faded (Background transparency), the widget floats over the
+        // wallpaper or behind-window blur, so its light text can wash out on bright/busy
         // backgrounds. Drop a soft shadow behind the whole view (text + icons) for
-        // contrast. Dark text gets none: a light halo round it blurred every glyph, and
-        // a light theme's text turns light once the frame is mostly faded (see
-        // desktopLightText). Desktop only — the panel popup has its own background.
+        // contrast on both desktop and open standalone panel popups (not the System Tray,
+        // whose shared background is not faded, and off while a panel popup is closed).
+        // Dark text gets none: a light halo round it blurred every glyph, and a light
+        // theme's text turns light once the frame is mostly faded (see fadedLightText).
         // ponytail: one layer effect instead of a shadow on every label; the layer
-        // re-rasterises with the hero animation, fine for one desktop widget.
-        layer.enabled: root.planar && root.backgroundOpacity < 1 && !root.lightTheme
+        // re-rasterises with the hero animation, fine for one visible view.
+        layer.enabled: root.fadesOwnBackground && (root.planar || root.expanded)
+                       && root.backgroundOpacity < 1 && !root.lightTheme
         layer.effect: MultiEffect {
             shadowEnabled: true
             // As strong as the frame is see-through on a dark theme, whose dark frame
             // helps the light text along; at full strength on a light theme's light
             // frame, which doesn't.
-            shadowColor: Qt.rgba(0, 0, 0, 0.9 * (root.desktopLightText ? 1 : 1 - root.backgroundOpacity))
+            shadowColor: Qt.rgba(0, 0, 0, 0.9 * (root.fadedLightText ? 1 : 1 - root.backgroundOpacity))
             shadowBlur: 0.55
             shadowVerticalOffset: 1
             shadowHorizontalOffset: 0
@@ -4711,16 +4814,23 @@ PlasmoidItem {
             return win;
         }
 
+        // The popup window made specifically for this widget (standalone panel popup,
+        // or a compact-on-desktop widget's popup — not embedded desktop or the shared
+        // System Tray popup).
+        readonly property var _popupOwnerWin: {
+            var win = fullRep.Window.window;
+            return (win && win.appletInterface === root) ? win : null;
+        }
         // The popup's background, faded by Background transparency (the desktop's
         // frame is root.desktopFrame). Plasma's popup window draws it as an item of its
         // own beside the popup's content (mainItem) — the only other child of the
-        // window's content. Only in a popup made for this widget (appletInterface):
-        // embedded on the desktop this item's window is the desktop's, and in the
-        // system tray the popup is the tray's, shared with its other widgets. A desktop
-        // widget too small for its full view gets a popup of its own too, faded the same.
+        // window's content. It stays Plasma's standard popup frame (Breeze's is a little
+        // see-through, with the blur behind it), as every other panel popup has, and the
+        // setting fades that: a solid frame instead (backgroundHints SolidBackground)
+        // made the popup opaque at the default 0%, unlike the popups beside it.
         readonly property Item _popupBackground: {
-            var win = fullRep.Window.window;
-            if (!win || win.appletInterface !== root || !win.mainItem) return null;
+            var win = fullRep._popupOwnerWin;
+            if (!win || !win.mainItem) return null;
             var kids = win.contentItem.children;
             for (var i = 0; i < kids.length; ++i)
                 if (kids[i] !== win.mainItem) return kids[i];
@@ -4982,83 +5092,104 @@ PlasmoidItem {
                      && (root.expanded || root.planar)
             onTriggered: fullRep.warmStage += 1
         }
-        Loader {
-            id: detailLoader
-            readonly property bool shown: fullRep.shownLayout === "cards"
+        // Theme wrapper for the view content and its inline notices/menus/tooltips.
+        // Switches to Complementary light text only on light themes at 70–100%
+        // transparency; turning fadedLightText off restores inherit:true against
+        // fullRep's untouched Window PlatformTheme, cleanly dropping custom colours
+        // in both desktop widgets and standalone panel popups.
+        Item {
+            id: viewTheme
             anchors.fill: parent
-            active: root.hasLocation && (shown || fullRep.warmStage >= 2 || fullRep.detailBuilt)
-            asynchronous: !shown
-            onLoaded: fullRep.detailBuilt = true
-            visible: shown
-            sourceComponent: detailComp
-        }
-        Loader {
-            id: simpleLoader
-            readonly property bool shown: fullRep.shownLayout === "graph"
-            anchors.fill: parent
-            active: root.hasLocation && (shown || fullRep.warmStage >= 1 || fullRep.simpleBuilt)
-            asynchronous: !shown
-            onLoaded: fullRep.simpleBuilt = true
-            visible: shown
-            sourceComponent: simpleComp
-        }
-        Loader {
-            id: detailedLoader
-            readonly property bool shown: fullRep.shownLayout === "details"
-            anchors.fill: parent
-            active: root.hasLocation && (shown || fullRep.warmStage >= 1 || fullRep.detailedBuilt)
-            asynchronous: !shown
-            onLoaded: fullRep.detailedBuilt = true
-            visible: shown
-            sourceComponent: detailedComp
+            Kirigami.Theme.inherit: !root.fadedLightText
+            Kirigami.Theme.colorSet: root.fadedLightText ? Kirigami.Theme.Complementary : Kirigami.Theme.Window
+            Kirigami.Theme.textColor: !root.fadedLightText ? undefined : fullRep._fadedTextColor
+            Kirigami.Theme.disabledTextColor: !root.fadedLightText ? undefined : fullRep._fadedDisabledTextColor
+            Kirigami.Theme.backgroundColor: !root.fadedLightText ? undefined : fullRep._fadedBackgroundColor
+            Kirigami.Theme.alternateBackgroundColor: !root.fadedLightText ? undefined : fullRep._fadedAlternateBackgroundColor
+            Kirigami.Theme.activeTextColor: !root.fadedLightText ? undefined : fullRep._fadedActiveTextColor
+            Kirigami.Theme.linkColor: !root.fadedLightText ? undefined : fullRep._fadedLinkColor
+            Kirigami.Theme.negativeTextColor: !root.fadedLightText ? undefined : fullRep._fadedNegativeTextColor
+            Kirigami.Theme.neutralTextColor: !root.fadedLightText ? undefined : fullRep._fadedNeutralTextColor
+            Kirigami.Theme.positiveTextColor: !root.fadedLightText ? undefined : fullRep._fadedPositiveTextColor
+
+            Loader {
+                id: detailLoader
+                readonly property bool shown: fullRep.shownLayout === "cards"
+                anchors.fill: parent
+                active: root.hasLocation && (shown || fullRep.warmStage >= 2 || fullRep.detailBuilt)
+                asynchronous: !shown
+                onLoaded: fullRep.detailBuilt = true
+                visible: shown
+                sourceComponent: detailComp
+            }
+            Loader {
+                id: simpleLoader
+                readonly property bool shown: fullRep.shownLayout === "graph"
+                anchors.fill: parent
+                active: root.hasLocation && (shown || fullRep.warmStage >= 1 || fullRep.simpleBuilt)
+                asynchronous: !shown
+                onLoaded: fullRep.simpleBuilt = true
+                visible: shown
+                sourceComponent: simpleComp
+            }
+            Loader {
+                id: detailedLoader
+                readonly property bool shown: fullRep.shownLayout === "details"
+                anchors.fill: parent
+                active: root.hasLocation && (shown || fullRep.warmStage >= 1 || fullRep.detailedBuilt)
+                asynchronous: !shown
+                onLoaded: fullRep.detailedBuilt = true
+                visible: shown
+                sourceComponent: detailedComp
+            }
+
+            // Out of the box there is no default city, so this stands in for the weather
+            // view (null above). hasLocation flips in configLocation's _setLocation and
+            // the manual lat/lon fields.
+            Kirigami.InlineMessage {
+                id: locationHint
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Kirigami.Units.largeSpacing
+                z: 100
+                visible: !root.hasLocation
+                type: Kirigami.MessageType.Information
+                text: i18n("No location set. Open settings to choose where to show the weather.")
+                actions: [
+                    Kirigami.Action {
+                        text: i18n("Open settings")
+                        icon.name: "configure"
+                        onTriggered: Plasmoid.internalAction("configure").trigger()
+                    }
+                ]
+            }
+
+            // No forecast at all (nothing cached either) and the requests are failing —
+            // typically the network is not up yet after login. Say so instead of leaving
+            // an empty popup; the boot probe keeps retrying on its own.
+            Kirigami.InlineMessage {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Kirigami.Units.largeSpacing
+                z: 100
+                visible: root.hasLocation && root.weatherCode < 0 && root.fetchFailing
+                type: Kirigami.MessageType.Warning
+                text: i18n("Can't reach %1 yet. Retrying automatically.", root.provider ? root.provider.displayName : "")
+                actions: [
+                    Kirigami.Action {
+                        text: i18n("Retry now")
+                        icon.name: "view-refresh"
+                        enabled: !root.loading
+                        onTriggered: root.fetchWeather()
+                    }
+                ]
+            }
         }
         Component { id: detailComp;   FullView     { weatherRoot: root } }
         Component { id: simpleComp;   SimpleView   { weatherRoot: root } }
         Component { id: detailedComp; DetailedView { weatherRoot: root } }
-
-        // Out of the box there is no default city, so this stands in for the weather
-        // view (null above). hasLocation flips in configLocation's _setLocation and
-        // the manual lat/lon fields.
-        Kirigami.InlineMessage {
-            id: locationHint
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Kirigami.Units.largeSpacing
-            z: 100
-            visible: !root.hasLocation
-            type: Kirigami.MessageType.Information
-            text: i18n("No location set. Open settings to choose where to show the weather.")
-            actions: [
-                Kirigami.Action {
-                    text: i18n("Open settings")
-                    icon.name: "configure"
-                    onTriggered: Plasmoid.internalAction("configure").trigger()
-                }
-            ]
-        }
-
-        // No forecast at all (nothing cached either) and the requests are failing —
-        // typically the network is not up yet after login. Say so instead of leaving
-        // an empty popup; the boot probe keeps retrying on its own.
-        Kirigami.InlineMessage {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.margins: Kirigami.Units.largeSpacing
-            z: 100
-            visible: root.hasLocation && root.weatherCode < 0 && root.fetchFailing
-            type: Kirigami.MessageType.Warning
-            text: i18n("Can't reach %1 yet. Retrying automatically.", root.provider ? root.provider.displayName : "")
-            actions: [
-                Kirigami.Action {
-                    text: i18n("Retry now")
-                    icon.name: "view-refresh"
-                    enabled: !root.loading
-                    onTriggered: root.fetchWeather()
-                }
-            ]
-        }
 
         // The wheel over the layout buttons, kept switching layouts while the pointer
         // stays put. Layouts of different widths resize the popup, which moves its

@@ -24,7 +24,8 @@
  *   · No sunrise/sunset in this API — computed locally (solar.js) rather than
  *     spending one extra request per forecast day on their sunrise endpoint.
  *   · No apparent temperature — derived (Australian Apparent Temperature).
- *   · No snowfall — derived from precipitation on snow-coded hours at 10:1.
+ *   · No snowfall, nor any rain/snow split — derived from precipitation on
+ *     snow-coded hours, at Open-Meteo's 0.7 cm per mm (snowCmPerMm below).
  *   · No daily aggregates — folded up from the hourly series here.
  *   · Hourly resolution runs out. Roughly the first 54 h carry next_1_hours;
  *     after that only 6-hourly blocks exist, so samples past that point carry
@@ -63,6 +64,9 @@ QtObject {
 
     // Ask the lifecycle for If-Modified-Since / Expires handling (met.no terms).
     readonly property bool conditional: true
+    // Its symbols tell sleet from rain (by temperature: sleet from about 0.5 to
+    // 1.5 °C), so its rain is left as rain (see OpenMeteo.qml, the contract).
+    readonly property bool reportsSleet: true
 
     function buildUrl(ctx) {
         // `complete` rather than `compact`: compact omits UV index, gusts and
@@ -123,6 +127,13 @@ QtObject {
         var c = symbolToWmo[base];
         return (c === undefined) ? -1 : c;
     }
+
+    // Centimetres of snow per millimetre of water for the derived snowfall: Open-
+    // Meteo's own ratio (7 cm of snow = 10 mm of water), so the two forecasts give
+    // the same water the same snowfall.
+    // (It was 1 cm per mm, the 10:1 rule of thumb: MET Norway's snow came out ~40%
+    // deeper than Open-Meteo's for the same forecast water.)
+    readonly property real snowCmPerMm: 0.7
 
     // Does this symbol mean frozen precipitation? Drives the derived snowfall
     // below. Sleet is deliberately EXCLUDED — it is mostly liquid, and counting
@@ -236,10 +247,10 @@ QtObject {
                 precip:    _n(bd.probability_of_precipitation),
                 precipAmt: amt,
                 // Derived snowfall: on a snow-coded block the precipitation is
-                // falling as snow, and the conventional 10:1 fresh-snow ratio makes
-                // mm of water = cm of snow exactly. 0 (not NaN) elsewhere, matching
-                // what Open-Meteo returns for a dry or rainy hour.
-                snow:      isSnowSymbol(symbol) ? amt : 0,
+                // falling as snow, converted at snowCmPerMm. 0 (not NaN) elsewhere,
+                // sleet included (MET Norway doesn't say how much of it is snow),
+                // matching what Open-Meteo returns for a dry or rainy hour.
+                snow:      isSnowSymbol(symbol) ? amt * snowCmPerMm : 0,
                 cloud:     _n(det.cloud_area_fraction),
                 cloudLow:  _n(det.cloud_area_fraction_low),
                 cloudMid:  _n(det.cloud_area_fraction_medium),

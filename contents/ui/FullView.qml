@@ -171,10 +171,15 @@ Item {
     // diagonal). Rain-coded hours stay all blue.
     function snowFraction(code, precip, precipAmt, snowCm, temp) {
         var ic = weatherRoot ? weatherRoot.precipAwareCode(code, precip, precipAmt, snowCm, temp) : code;
-        // Sleet (56/57/66/67) is a rain/snow MIX — give it a half-and-half wash so
-        // the corner shows both colours, matching the sleet glyph (the marginal-band
-        // hours land here; pure blue read as plain rain under a "light snow" label).
-        if (ic === 56 || ic === 57 || ic === 66 || ic === 67) return 0.5;
+        // Sleet (68/69/83/84, main.qml isSleetCode) is a rain/snow MIX — give it a
+        // half-and-half wash so the corner shows both colours, matching the sleet
+        // glyph (MET Norway's sleet and the near-freezing rain precipAwareCode turns
+        // into sleet land here; pure blue read as plain rain). Freezing rain
+        // (56/57/66/67) keeps the same wash it had when the near-freezing hours were
+        // still given 66: v2.10 moved those to 68/83 and left this check behind, so
+        // every sleet corner came out all blue.
+        if (ic === 56 || ic === 57 || ic === 66 || ic === 67
+                || (weatherRoot && weatherRoot.isSleetCode(ic))) return 0.5;
         if (!((ic >= 71 && ic <= 77) || ic === 85 || ic === 86)) return 0;   // icon says rain → all blue
         if (isNaN(temp)) return 1;
         var f = weatherRoot && weatherRoot.units === "fahrenheit";

@@ -32,21 +32,7 @@ function parse(json) {
             return out;
         }
     }
-    return fromOlderDisplay(-1, false, 0);
-}
-
-// What the older "Panel display" showed, as a list: `display` its mode (-1 never
-// chosen: `detailed`, the older checkbox, decides) and `secondLine` the detailed
-// view's reading. The icon and the temperature stay in the list where that display
-// left one out, only hidden. Never chosen at all, the icon and the temperature.
-// Deprecated: only main.qml's one-time carry-over reads the older settings, to be
-// removed with it.
-function fromOlderDisplay(display, detailed, secondLine) {
-    var m = display >= 0 ? Math.min(4, display) : (detailed ? 3 : 0);
-    var legacy = [{ id: "icon", shown: m !== 2 }, { id: "temp", shown: m !== 1 }];
-    if (m === 3) legacy.push({ id: readings[secondLine] || "hiLo", shown: true });
-    if (m === 4) legacy.push({ id: "condition", shown: true });
-    return legacy;
+    return [{ id: "icon", shown: true }, { id: "temp", shown: true }];
 }
 
 // The list as stored.

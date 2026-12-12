@@ -48,9 +48,9 @@ Item {
 
     // ── Geometry, in the view's own coordinates ──────────────────────────────
     // How far the header content moves right to clear the pin, which grows to the
-    // right with the icon size. Zero when the pin is hidden (desktop), so the header
-    // keeps its original position there.
-    readonly property int headerShift: pin.visible ? Math.round(Kirigami.Units.gridUnit * 1.2) + iconGrowth : 0
+    // right with the icon size. The same where the pin is hidden (desktop, System
+    // Tray), so the header icon keeps one margin in every version of the widget.
+    readonly property int headerShift: Math.round(Kirigami.Units.gridUnit * 1.2) + iconGrowth
     // Top-left corner of the row holding the weather icon, temperature and Weather
     // Elements. Both views convert these into their own layout margins. It goes down
     // by half the icon growth, as the location's line does (it is centred on the top

@@ -1958,9 +1958,10 @@ msgstr "bis %1"
 msgid "Also active:"
 msgstr "Außerdem aktiv:"
 
-#: contents/ui/main.qml:1028 contents/ui/main.qml:1683
+#: contents/ui/main.qml:1369
+msgctxt "@label snowfall too little to give as a figure"
 msgid "light"
-msgstr "Hell"
+msgstr "leicht"
 
 #: contents/ui/main.qml:1096 contents/ui/main.qml:1104
 msgid "%1 inHg"

@@ -226,7 +226,7 @@ Item {
         var sn = snowCm(d), mm = precipMm(d);
         var amt = "", isSnow = false;
         if (graphView.showPrecipAmt) {
-            if (sn >= 0.1) { amt = weatherRoot.snowfallStr(sn, true); isSnow = true; }
+            if (weatherRoot.snowLabelled(sn, mm)) { amt = weatherRoot.snowfallStr(sn, true, mm); isSnow = true; }
             else if (weatherRoot.hasPrecipAmt(mm)) { amt = weatherRoot.precipAmtStr(mm); }
         }
         var pct = "";

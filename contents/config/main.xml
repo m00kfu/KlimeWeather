@@ -107,51 +107,29 @@
       <default>auto</default>
     </entry>
     <!-- Clock format: 0 follows the system default (the locale's own time format),
-         1 = 12-hour, 2 = 24-hour. -1 = never chosen, as the system's: start-up stores
-         a choice, carried over from use24Hour below so an upgrade keeps a deliberate
-         12-hour one (main.qml). -->
+         1 = 12-hour, 2 = 24-hour. -1 = never chosen, read as 0 (the default once
+         marked a setting to carry the older use24Hour over from, since removed). -->
     <entry name="clockFormat" type="Int">
       <default>-1</default>
-    </entry>
-    <!-- Deprecated: the "Use 24-hour time" checkbox clockFormat replaced. Read once at
-         startup to carry a cleared box over, then cleared; to be removed, with that
-         carry-over, a release or two on. -->
-    <entry name="use24Hour" type="Bool">
-      <default>true</default>
     </entry>
     <!-- Days the forecast shows, today included, in every layout (General →
          Forecast days): 1 to 10, the graph at least 3. -->
     <entry name="forecastDays" type="Int">
       <default>5</default>
     </entry>
-    <!-- Deprecated: the per-layout day counts forecastDays replaced, the card
-         layout's, the graph's and (further down) the Detailed view's. Read once at
-         startup to carry a count that was set over, then cleared (main.qml); to be
-         removed, with that carry-over, a release or two on. -->
-    <entry name="dailyDays" type="Int">
-      <default>5</default>
-    </entry>
-    <entry name="simpleDailyDays" type="Int">
-      <default>5</default>
-    </entry>
     <!-- Graph zoom: 0 = 12 hours, 1 = 24 hours, 2 = 48 hours, 3 = daily overview. -->
     <entry name="graphZoom" type="Int">
       <default>1</default>
     </entry>
-    <!-- Deprecated: the two-level zoom graphZoom replaced (true = the 12-hour view).
-         Read once at startup to carry the choice over, then cleared. -->
-    <entry name="simpleHourly" type="Bool">
-      <default>false</default>
-    </entry>
     <!-- up to 4 metrics shown in the DETAILED layout header next to the temperature -->
-    <entry name="headerMetric1" type="String"><default>date</default></entry>
-    <entry name="headerMetric2" type="String"><default>sun</default></entry>
-    <entry name="headerMetric3" type="String"><default>precipSum</default></entry>
+    <entry name="headerMetric1" type="String"><default>sun</default></entry>
+    <entry name="headerMetric2" type="String"><default>precipSum</default></entry>
+    <entry name="headerMetric3" type="String"><default>none</default></entry>
     <entry name="headerMetric4" type="String"><default>none</default></entry>
     <!-- independent header metrics for the SIMPLE layout -->
     <entry name="simpleHeaderMetric1" type="String"><default>date</default></entry>
-    <entry name="simpleHeaderMetric2" type="String"><default>uv</default></entry>
-    <entry name="simpleHeaderMetric3" type="String"><default>precipSum</default></entry>
+    <entry name="simpleHeaderMetric2" type="String"><default>pressure</default></entry>
+    <entry name="simpleHeaderMetric3" type="String"><default>uv</default></entry>
     <entry name="simpleHeaderMetric4" type="String"><default>none</default></entry>
     <entry name="hourlyMetric1" type="String"><default>wind</default></entry>
     <entry name="hourlyMetric2" type="String"><default>precipAmt</default></entry>
@@ -221,7 +199,7 @@
     </entry>
     <!-- pixel size of the wind-direction arrow (hourly cards + both Wind elements) -->
     <entry name="windArrowSize" type="Int">
-      <default>21</default>
+      <default>20</default>
     </entry>
     <entry name="hourlyIconSize" type="Int">
       <default>46</default>
@@ -302,25 +280,14 @@
     </entry>
     <!-- the popup's layout, picked with the buttons under the day buttons: "details"
          the Detailed view, "cards" the card layout, "graph" the graph layout. Empty =
-         never picked, as the card layout: start-up stores a layout, carried over from
-         simpleLayout below so an upgrade keeps the layout it had (main.qml). -->
+         never picked, as the card layout. -->
     <entry name="popupLayout" type="String">
       <default></default>
     </entry>
-    <!-- Deprecated: the switch between the two first layouts popupLayout replaced,
-         false = the card layout, true = the graph layout. Read once at startup to
-         carry it over, then cleared; to be removed, with that carry-over, a release
-         or two on. -->
-    <entry name="simpleLayout" type="Bool">
-      <default>false</default>
-    </entry>
-    <!-- The Detailed view (Appearance → Detailed view): its deprecated day count (see
-         dailyDays), its elements in order — a JSON list of {"id", "shown"}, see
-         contents/ui/detailedelements.js; empty = all of them in the default order —
-         and their font: size in pixels, weight 400 / 600 / 700. -->
-    <entry name="detailedViewDays" type="Int">
-      <default>5</default>
-    </entry>
+    <!-- The Detailed view (Appearance → Detailed view): its elements in order — a
+         JSON list of {"id", "shown"}, see contents/ui/detailedelements.js; empty = all
+         of them in the default order — and their font: size in pixels, weight 400 /
+         600 / 700. -->
     <entry name="detailedViewElements" type="String">
       <default></default>
     </entry>
@@ -518,30 +485,9 @@
          readings "hiLo", "precipRate", "wind", "feelsLike", "humidity", "precipSum",
          "uv", "pressure", "sun", "dewPoint", "snowSum", "cloud" (see
          contents/ui/panelelements.js). Empty = never edited: the weather icon and the
-         temperature. An upgrade gets what the older panelDisplay below showed,
-         carried over once at startup (main.qml). -->
+         temperature. -->
     <entry name="panelElements" type="String">
       <default></default>
-    </entry>
-    <!-- Deprecated: the "Panel display" panelElements replaced, with the two below.
-         Read once at startup to carry it over, then cleared; to be removed, with that
-         carry-over, a release or two on. 0 the weather icon and temperature, 1 the
-         icon alone, 2 the temperature alone, 3 the detailed view (icon, temperature
-         and the panelSecondLine reading), 4 the icon, temperature and condition;
-         -1 = never chosen, panelDetailed decides -->
-    <entry name="panelDisplay" type="Int">
-      <default>-1</default>
-    </entry>
-    <!-- Deprecated: the older "Detailed View" checkbox (see panelDisplay) -->
-    <entry name="panelDetailed" type="Bool">
-      <default>false</default>
-    </entry>
-    <!-- Deprecated: the older detailed view's reading (see panelDisplay): 0 high /
-         low temperature, 1 this hour's precipitation, 2 wind, 3 feels like, 4 humidity,
-         5 precipitation sum, 6 UV index, 7 air pressure, 8 sunrise / sunset, 9 dew
-         point, 10 snowfall, 11 cloud cover -->
-    <entry name="panelSecondLine" type="Int">
-      <default>0</default>
     </entry>
     <!-- panel temperature font weight: 400 regular, 600 semibold, 700 bold -->
     <entry name="panelTempFontWeight" type="Int">

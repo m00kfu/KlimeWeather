@@ -721,21 +721,28 @@ Item {
     // little off that estimate.
     function _readoutWanted(s) {
         if (!s || !weatherRoot) return false;
-        if (snowCm(s) >= 0.1) return true;
+        if (snowShows(snowCm(s), precipMm(s))) return true;
         if (weatherRoot.hasPrecipAmt(precipMm(s))) return true;
         return weatherRoot.hasPrecipChance(s) && s.precip >= pctLabelMin;
+    }
+    // Does the hour's readout give its snow rather than its amount (mm)? main.qml's
+    // snowLabelled: from snowLabelFloor, the snowfall the icons show snow from, and a
+    // trace under it that is most of the hour. Every snow-or-amount choice below asks
+    // this, so what is planned, dodged and drawn agree.
+    function snowShows(cm, mm) {
+        return !!weatherRoot && weatherRoot.snowLabelled(cm, mm);
     }
     // What an hour's readout prints: `slot` the snow or rain amount, `pct` the chance
     // ("" for a half that doesn't print). Only the halves the readout setting lets
     // through count.
     function _readoutTexts(s) {
-        var sn = snowCm(s), amt = precipMm(s);
+        var sn = snowCm(s), amt = precipMm(s), snow = snowShows(sn, amt);
         var slot = !showPrecipAmt ? ""
-                 : sn >= 0.1 ? weatherRoot.snowfallStr(sn, true)
+                 : snow ? weatherRoot.snowfallStr(sn, true, amt)
                  : weatherRoot.precipAmtStr(amt);
         // the chance prints at pctLabelMin and up, or alongside any rain amount
         var pct = (showPrecipPct && weatherRoot.hasPrecipChance(s)
-                   && (s.precip >= pctLabelMin || (sn < 0.1 && weatherRoot.hasPrecipAmt(amt))))
+                   && (s.precip >= pctLabelMin || (!snow && weatherRoot.hasPrecipAmt(amt))))
                   ? Math.round(s.precip) + "%" : "";
         return { slot: slot, pct: pct };
     }
@@ -758,7 +765,7 @@ Item {
     // entrance's rise).
     function _readoutBox(s) {
         var t = _readoutTexts(s);
-        var slotW = !t.slot ? 0 : (snowCm(s) >= 0.1 ? readoutBoldFont : readoutAmtFont).advanceWidth(t.slot);
+        var slotW = !t.slot ? 0 : (snowShows(snowCm(s), precipMm(s)) ? readoutBoldFont : readoutAmtFont).advanceWidth(t.slot);
         var w = Math.max(slotW, t.pct ? readoutPctFont.advanceWidth(t.pct) : 0);
         var slotH = showPrecipAmt ? readoutRowH : 0;
         var chanceRow = showPrecipPct && weatherRoot.hasPrecipChance(s);
@@ -907,10 +914,17 @@ Item {
                     // Test only the visible text rows (skipping a transparent empty top
                     // slot or inactive bottom row, and using the active label width so
                     // an invisible latched string never causes a false clash).
-                    var top = Math.max(0, readoutTopFor(curTempY(i), curPrecipY(i), g.height));
-                    // (the Column's 1 px spacing stays even when the slot is 0 px tall)
+                    // The group's height from the rows it stacks, as roGroup stacks them
+                    // (the Column's 1 px spacing stays even when the slot is 0 px tall),
+                    // not from g.height: the first pass can run before the Column is laid
+                    // out, while that is still 0, and nothing runs a pass when it then
+                    // changes. Read as 0, a one-row readout riding over its temperature
+                    // label was tested on top of that label and left out for good — a
+                    // snow or rain amount seen with the chance on, gone with it off.
+                    var gh = slotH + 1 + ((showPrecipPct && g.chanceOn) ? readoutRowH : 0);
+                    var top = Math.max(0, readoutTopFor(curTempY(i), curPrecipY(i), gh));
                     var visTop = hasTop ? top : top + slotH + 1;
-                    var visBot = hasBot ? top + g.height : top + slotH;
+                    var visBot = hasBot ? top + gh : top + slotH;
                     var visH = Math.max(0, visBot - visTop);
                     if (visH > 0) {
                         var visW = g.visWidth();
@@ -942,7 +956,7 @@ Item {
     // floats over, the new-day marker from the hours it travels with (see below).
     function readoutRows(pv, sv, av, cOn, shown) {
         if (!shown) return 0;                                   // thinned out, or merged into a neighbour
-        var snowShown = sv >= 0.1;
+        var snowShown = snowShows(sv, av);
         var amtShown  = !snowShown && weatherRoot && weatherRoot.hasPrecipAmt(av);
         // the chance also shows whenever an amount is present, even below pctLabelMin
         var bits = (snowShown || amtShown ? 1 : 0)
@@ -1100,10 +1114,11 @@ Item {
             if (!rows) continue;
             var gh = (showPrecipAmt ? readoutRowH : 0) + 1 + ((rows & 4) ? readoutRowH : 0);
             var rTop = Math.max(0, readoutTopFor(curTempY(c), curPrecipY(c), gh));
-            // only a readout whose box actually meets the marker's is in the way —
-            // one riding the rain curve well below it is not, and neither is one
-            // stacked high above it
-            if (rTop + gh <= baseTop || rTop >= baseTop + mh) continue;
+            // only a readout whose box meets the marker's, or comes within
+            // markerClearGap under it, is in the way — one riding the rain curve well
+            // below it is not, and neither is one stacked high above it. (Touching
+            // counts: readoutClash keeps 2 px, and left a label 1.6 px under out.)
+            if (rTop + gh <= baseTop || rTop >= baseTop + mh + markerClearGap) continue;
             var need = baseTop + mh - rTop + markerClearGap;
             if (need > lift) lift = need;
         }
@@ -2586,7 +2601,7 @@ Item {
                     // value labels above: each rides curPrecipY/curTempY and its VALUE
                     // MORPHS live as you scroll/day-morph (curPrecip/curSnow interpolate),
                     // so the number animates in place. Visibility is a STABLE threshold
-                    // (chance ≥ pctLabelMin / snow ≥ 0.1 cm), not a moving-peak test —
+                    // (chance ≥ pctLabelMin / snowShows), not a moving-peak test —
                     // a column keeps its label while precip/snow is present there and
                     // only fades at the edges of a wet/snowy stretch, instead of blinking
                     // as a peak slides across columns. Top→bottom: snow, rain
@@ -2626,7 +2641,7 @@ Item {
                             // so a shown amount always carries its chance alongside it.
                             // Snow shows on EVERY snowy hour too — a repeated amount
                             // is fresh accumulation (½in + ½in = 1in), not a repeat.
-                            readonly property string sText:  (active && weatherRoot && sVal >= 0.1) ? weatherRoot.snowfallStr(sVal, true) : ""
+                            readonly property string sText:  (active && simple.snowShows(sVal, aVal)) ? weatherRoot.snowfallStr(sVal, true, aVal) : ""
                             // % visibility is a DETERMINISTIC function of the hour(s) this column
                             // represents — chance ≥ pctLabelMin OR a real amount — with NO sticky
                             // history. (The old hysteresis bled a wet hour's "on" onto dry
@@ -2705,16 +2720,16 @@ Item {
                                 var arr = !simple.nearCeil ? simple.loSamples : simple.hiSamples;
                                 return index < arr.length ? simple.precipMm(arr[index]) : 0;
                             }
-                            readonly property bool   snowOn: planned && _nearSnow() >= 0.1
+                            readonly property bool   snowOn: planned && simple.snowShows(_nearSnow(), _nearAmt())
                             // Snow fades ACROSS a day-pill cross-fade (morphAnim) like the %,
-                            // rather than popping at its 0.1in threshold partway through the
+                            // rather than popping at its snowShows threshold partway through the
                             // morph. Scroll/settle keep the on-flag + Behavior fade.
                             readonly property real snowOpacity: {
                                 if (!simple.showPrecipAmt) return 0;   // hidden by the readout setting
                                 if (morphAnim.running) {
-                                    var f = (index < simple.morphFromS.length ? simple.morphFromS[index] : 0) >= 0.1
+                                    var f = _snowOnAt(simple.morphFromS, simple.morphFromA, index)
                                             && simple.readoutShownAt(simple.morphFromBase + index) ? 1 : 0;
-                                    var t = (index < simple.morphToS.length   ? simple.morphToS[index]   : 0) >= 0.1
+                                    var t = _snowOnAt(simple.morphToS,   simple.morphToA,   index)
                                             && simple.readoutShownAt(simple.morphToBase + index) ? 1 : 0;
                                     return (f + (t - f) * simple.dayMorphT) * keep;
                                 }
@@ -2733,13 +2748,18 @@ Item {
                             readonly property string aText:  (active && weatherRoot) ? weatherRoot.precipAmtStr(aQ) : ""
                             // (the snow check reads the amount itself, not snowOn, which the
                             // readout plan can switch off for an hour it doesn't label)
-                            readonly property bool   amtOn:  planned && _nearSnow() < 0.1 && weatherRoot
+                            readonly property bool   amtOn:  planned && !simple.snowShows(_nearSnow(), _nearAmt()) && weatherRoot
                                                              && weatherRoot.hasPrecipAmt(_nearAmt())
+                            // Does snow own the slot at snapshot column i?
+                            function _snowOnAt(sArr, aArr, i) {
+                                return simple.snowShows(i < sArr.length ? sArr[i] : 0,
+                                                        i < aArr.length ? aArr[i] : 0);
+                            }
                             // Amount fades across a day-pill morph like the % and snow. On at a
                             // snapshot column = a real amount AND not snowing there (snow's label
                             // carries that hour instead). Scroll/settle keep the Behavior fade.
                             function _amtOnAt(sArr, aArr, i) {
-                                if ((i < sArr.length ? sArr[i] : 0) >= 0.1) return 0;   // snowing → snow owns the slot
+                                if (_snowOnAt(sArr, aArr, i)) return 0;   // snowing → snow owns the slot
                                 var a = i < aArr.length ? aArr[i] : 0;
                                 return (weatherRoot && weatherRoot.hasPrecipAmt(a)) ? 1 : 0;
                             }

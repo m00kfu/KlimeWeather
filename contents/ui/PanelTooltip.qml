@@ -35,7 +35,8 @@ Item {
         if (!r || !r.hasLocation || r.weatherCode < 0) return [];
         var list = [];
         function add(id) {
-            var val = r.metricValue(id, 0, null, r.weatherSpecificColors);
+            // in the tooltip's own text colour, not the popup's (see main.qml _dim)
+            var val = r.metricValue(id, 0, null, r.weatherSpecificColors, Kirigami.Theme.textColor);
             if (!val) return;
             list.push({
                 id: id,
@@ -54,7 +55,7 @@ Item {
             add("precipRate");
         else if (!isNaN(r.precipSumToday) && r.precipSumToday >= 0.1)
             add("precipSum");
-        if (!isNaN(r.snowSumToday) && r.snowSumToday >= 0.1)
+        if (!isNaN(r.snowSumToday) && r.snowSumToday >= r.snowLabelFloor)
             add("snowSum");
         if (!isNaN(r.uvIndex) && r.uvIndex >= 1)
             add("uv");

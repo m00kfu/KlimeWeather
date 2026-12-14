@@ -1249,6 +1249,30 @@ msgstr ""
 "Die Vorhersage, zu der die Quellen-Schaltfläche im Widget wechselt, und "
 "zurück. Mit „Keine“ wechselt die Schaltfläche nicht."
 
+#: contents/ui/configGeneral.qml:200
+msgid "Air quality data:"
+msgstr "Luftqualitätsdaten:"
+
+#: contents/ui/configGeneral.qml:203
+msgid "CAMS Europe"
+msgstr "CAMS Europa"
+
+#: contents/ui/configGeneral.qml:204
+msgid "CAMS global"
+msgstr "CAMS global"
+
+#: contents/ui/configGeneral.qml:213
+msgid ""
+"The model the Air quality element's index comes from. CAMS Europe is finer, "
+"about 11 km, but covers only Europe and four days: elsewhere, after those, "
+"and when it has no data, CAMS global, about 45 km, is used. Pollen always "
+"comes from CAMS Europe."
+msgstr ""
+"Das Modell, aus dem der Index des Elements Luftqualität stammt. CAMS Europa "
+"ist feiner, etwa 11 km, deckt aber nur Europa und vier Tage ab: anderswo, "
+"danach und wenn es keine Daten hat, wird CAMS global verwendet, etwa 45 km. "
+"Pollen kommen immer von CAMS Europa."
+
 #: contents/ui/configGeneral.qml:199
 msgid "Weather alerts:"
 msgstr "Wetterwarnungen:"
@@ -1843,7 +1867,15 @@ msgctxt "dust concentration in micrograms per cubic metre"
 msgid "%1 µg/m³"
 msgstr "%1 µg/m³"
 
-#: contents/ui/main.qml:716 contents/ui/main.qml:797
+#: contents/ui/main.qml:1065
+msgid "(CAMS global, as CAMS Europe has no data)"
+msgstr "(CAMS global, da CAMS Europa keine Daten hat)"
+
+#: contents/ui/main.qml:1066
+msgid "(CAMS global)"
+msgstr "(CAMS global)"
+
+#: contents/ui/main.qml:1068 contents/ui/main.qml:1150
 msgid "Copernicus Atmosphere Monitoring Service, via Open-Meteo"
 msgstr "Copernicus Atmosphere Monitoring Service, über Open-Meteo"
 

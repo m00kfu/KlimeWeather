@@ -106,6 +106,12 @@
     <entry name="airQualityIndex" type="String">
       <default>auto</default>
     </entry>
+    <!-- where the air quality index comes from (main.qml airSource): europe (Open-Meteo's
+         pick: CAMS Europe in Europe, CAMS global elsewhere and when CAMS Europe has no
+         data) or global (CAMS global everywhere) -->
+    <entry name="airQualitySource" type="String">
+      <default>europe</default>
+    </entry>
     <!-- Clock format: 0 follows the system default (the locale's own time format),
          1 = 12-hour, 2 = 24-hour. -1 = never chosen, read as 0 (the default once
          marked a setting to carry the older use24Hour over from, since removed). -->

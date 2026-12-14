@@ -190,7 +190,8 @@ Item {
     // Which halves of a precipitation readout print (config precipLabelMode, a bit
     // pair): 1 = the chance %, 2 = the snow / rain amount. Hiding one does not change
     // which hours qualify or how the 24- and 48-hour spells are thinned; it can only let
-    // neighbours merge, where they now print the same thing (see readoutPlan).
+    // neighbours merge, where they now print the same thing (see readoutPlan: not
+    // hourly forecast hours at 12 hours).
     readonly property bool showPrecipPct: !weatherRoot || (weatherRoot.precipLabelMode & 1) !== 0
     readonly property bool showPrecipAmt: !weatherRoot || (weatherRoot.precipLabelMode & 2) !== 0
 
@@ -703,14 +704,18 @@ Item {
     // Consecutive hours that would print the very same readout are one reading, not
     // several, so a run of them is one candidate, at its middle. That is what a 6-hour
     // block looks like once it is spread over the hourly grid — the same split amount
-    // on every hour — and what a flat stretch of one chance looks like.
+    // on every hour — and what a flat stretch of one chance looks like. Not at 12
+    // hours, where the columns are wide enough to give every hour its own: there only
+    // the hours spread from the provider's blocks (spanHours over 1, MET Norway's
+    // 6-hour blocks after the first two days or so) still merge, a block's hours with
+    // each other and with a neighbouring block's; an hourly forecast's hours never.
     //
     // The candidates are then placed by where their labels land: the plot's columns at
     // this zoom and popup width, each label's own width, and its height (below).
     // Wettest first (the amount, then the chance, then the earlier hour), each one
     // whose label would come within readoutGap of a label already placed (readoutGapV
     // up or down) is left out. So every zoom keeps as many readings as it can show
-    // legibly — at 12 hours mostly all of them, at 48 one every few hours through a
+    // legibly — at 12 hours mostly every hour, at 48 one every few hours through a
     // long spell, always the peak — and two readings at different heights, a shower
     // low on the curve beside a downpour high on it, can stand close.
     //
@@ -812,17 +817,21 @@ Item {
         var _fonts = [readoutBoldFont.font, readoutPctFont.font, readoutAmtFont.font];
         if (showPrecipAmt === undefined || showPrecipPct === undefined) return null;
         // (the hours read once: each read of a property is a lookup)
-        var smp = samples, n = smp.length, shown = [], keys = [], cand = [], i, j, k;
-        // each hour's readout, formatted once: what it prints, null where none is wanted
+        var smp = samples, n = smp.length, shown = [], keys = [], spread = [], cand = [], i, j, k;
+        // each hour's readout, formatted once: what it prints, null where none is wanted;
+        // and whether the hour was spread from one of the provider's blocks (grid.js)
         for (i = 0; i < n; ++i) {
             shown.push(false);
             keys.push(_readoutWanted(smp[i]) ? _readoutKey(smp[i]) : null);
+            spread.push(smp[i].spanHours > 1);
         }
+        // at 12 hours, only the hours spread from blocks merge (see above)
+        var eachHour = zoom === 0;
         // the candidates: each run of identical readouts, at its middle
         for (i = 0; i < n; i = j + 1) {
             j = i;
             if (keys[i] === null) continue;
-            while (j + 1 < n && keys[j + 1] === keys[i]) ++j;
+            while (j + 1 < n && keys[j + 1] === keys[i] && (!eachHour || (spread[j] && spread[j + 1]))) ++j;
             // a run that prints nothing (the readout setting hides what it has) takes no room
             if (keys[i] !== "|") cand.push(Math.floor((i + j) / 2));
         }

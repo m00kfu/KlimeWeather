@@ -1602,6 +1602,75 @@ PlasmoidItem {
             || id === "sunshine" || id === "solar"
             || id === "snowSum";
     }
+    // Cheap presence check mirroring metricDetail() without formatting HTML tables,
+    // parsing RichText, or scanning allHourly unless the hour itself has no value.
+    // Drives DetailedElement's InfoCue and hover handler so tooltip HTML is only
+    // built when an element is actually hovered or tapped.
+    function metricHasDetailAt(id, dayIdx, hourSample) {
+        switch (id) {
+        case "airQuality": return !isNaN(airIndex(_airAt(hourSample)));
+        case "pollen": {
+            var pt = hourSample && hourSample.time ? hourSample.time
+                   : (currentHourSample ? currentHourSample.time : "");
+            var pday = pt ? pollenByDay[pt.substring(0, 10)] : null;
+            return !!pday && Object.keys(pday).length > 0;
+        }
+        case "pressure":   return !isNaN(_at(hourSample, "pressure", pressure))
+                               || !isNaN(_at(hourSample, "surfacePressure", surfacePressure));
+        case "cloud": {
+            var ch = hourSample || currentHourSample;
+            return !!ch && (!isNaN(ch.cloudLow) || !isNaN(ch.cloudMid) || !isNaN(ch.cloudHigh) || !isNaN(ch.fog));
+        }
+        case "uv": {
+            if (!isNaN(_at(hourSample, "uv", uvIndex))) return true;
+            var udate = _dayDate(dayIdx, hourSample);
+            if (udate && allHourly) {
+                for (var ui = 0; ui < allHourly.length; ++ui) {
+                    var uh = allHourly[ui];
+                    if (uh.date !== udate) continue;
+                    if (uh.uvHours && uh.uvHours.length > 1) {
+                        for (var uk = 0; uk < uh.uvHours.length; ++uk) if (!isNaN(uh.uvHours[uk])) return true;
+                    } else if (!isNaN(uh.uv)) return true;
+                }
+            }
+            return false;
+        }
+        case "wind": return !isNaN(_at(hourSample, "wind", windSpeed));
+        case "sunshine": {
+            var sday = (dayIdx !== undefined && dayIdx >= 0 && dayIdx < dailyData.length)
+                     ? dailyData[dayIdx] : (dailyData.length ? dailyData[0] : null);
+            return !isNaN(sday ? sday.sunshineSec : sunshineToday);
+        }
+        case "solar": {
+            if (!isNaN(_at(hourSample, "solar", solarRad))) return true;
+            var rdate = _dayDate(dayIdx, hourSample);
+            if (rdate && allHourly) {
+                for (var ri = 0; ri < allHourly.length; ++ri) {
+                    if (allHourly[ri].date === rdate && !isNaN(allHourly[ri].solar)) return true;
+                }
+            }
+            return false;
+        }
+        case "snowSum": {
+            var nh = hourSample || currentHourSample;
+            if (nh && nh.snowDepth !== undefined && nh.snowDepth !== null && !isNaN(nh.snowDepth)) return true;
+            var hrSnow = nh && nh.snow !== undefined && nh.snow !== null ? nh.snow : NaN;
+            var hrAmt = nh && nh.precipAmt !== undefined && nh.precipAmt !== null ? nh.precipAmt : NaN;
+            if (!isNaN(hrSnow) && snowLabelled(hrSnow, hrAmt)) return true;
+            if (providerId === "metno") return false;
+            var ndate = _dayDate(dayIdx, hourSample);
+            if (ndate && allHourly) {
+                for (var ni = 0; ni < allHourly.length; ++ni) {
+                    var ns = allHourly[ni];
+                    if (ns.date === ndate && ns.snowDepth !== undefined && ns.snowDepth !== null && !isNaN(ns.snowDepth))
+                        return true;
+                }
+            }
+            return false;
+        }
+        }
+        return false;
+    }
     function metricDetail(id, dayIdx, hourSample) {
         switch (id) {
         case "airQuality": return airDetail(hourSample);

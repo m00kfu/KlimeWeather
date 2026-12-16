@@ -51,16 +51,56 @@ Item {
     readonly property real entrancePace: (weatherRoot ? weatherRoot.detailedEntrancePercent : 60) / 100
     readonly property int entranceDuration: Math.round(550 * entrancePace)
     readonly property int entranceStagger: Math.round(80 * entrancePace)
+    // Animated icons are built only once the popup is open and the elements' entrance
+    // has finished (mirroring FullView and SimpleView): until then the static SVG
+    // shows, which looks identical at rest, so neither the first frame nor the wave
+    // waits on VectorImage compilation or GPU shader/FBO creation. Re-armed when
+    // hidden so a condition change while closed never blocks the next open click
+    // either (already-cached icons still attach and play immediately).
+    property bool iconsLive: false
+    readonly property int _entranceTotalMs: {
+        if (entranceDuration <= 0) return 0;
+        var maxStep = Math.max(0, rows.length - 1 + 2);
+        return maxStep * entranceStagger + entranceDuration;
+    }
+    Timer {
+        id: iconsLiveTimer
+        interval: dv._entranceTotalMs + 50
+        onTriggered: if (dv.onScreen && dv.visible) dv.iconsLive = true
+    }
+    function _playEntrance() {
+        entrance();
+        if (onScreen && !iconsLive) iconsLiveTimer.restart();
+    }
     signal entrance()
-    Component.onCompleted: if (visible) Qt.callLater(dv.entrance)
+    // Holds textWidths until all child FontMetrics/rows/dayCount bindings settle
+    // at Component.onCompleted so cold creation measures once instead of 4×.
+    property bool _ready: false
+    Component.onCompleted: {
+        _ready = true;
+        if (visible) Qt.callLater(dv._playEntrance);
+    }
+    onOnScreenChanged: {
+        if (!onScreen) {
+            iconsLiveTimer.stop();
+            iconsLive = false;
+        } else if (visible && !iconsLive) {
+            iconsLiveTimer.restart();
+        }
+    }
     // shown, it comes in; left, it is back at the current hour for the next time
     onVisibleChanged: {
-        if (visible) entrance();
-        else if (weatherRoot) weatherRoot.detailedFocusTime = "";
+        if (visible) {
+            _playEntrance();
+        } else {
+            iconsLiveTimer.stop();
+            iconsLive = false;
+            if (weatherRoot) weatherRoot.detailedFocusTime = "";
+        }
     }
     Connections {
         target: dv.weatherRoot
-        function onExpandedChanged() { if (dv.weatherRoot.expanded && dv.visible) dv.entrance(); }
+        function onExpandedChanged() { if (dv.weatherRoot.expanded && dv.visible) dv._playEntrance(); }
     }
 
     // ── The hour shown ──
@@ -168,6 +208,7 @@ Item {
     // has: reading nothing else then, it measures once when the forecast is in, rather
     // than once for each value written.
     readonly property var textWidths: {
+        if (!_ready) return _widthsHeld.last;
         var _fonts = [labelFont.font, valueFont.font];
         if (weatherRoot && weatherRoot.applyingWeather) return _widthsHeld.last;
         var w = weatherRoot ? weatherRoot.measureSteady(_measureTexts) : ({});
@@ -178,32 +219,65 @@ Item {
     function _measureTexts() {
         var out = {};
         if (!weatherRoot || !visible) return out;
+        var days = weatherRoot.dailyData || [];
+        var nDays = Math.min(dayCount, days.length);
+        var cutoff = nDays > 0 ? days[nDays - 1].date : "";
         var dayOf = {};
-        for (var d = 0; d < weatherRoot.dailyData.length; ++d) dayOf[weatherRoot.dailyData[d].date] = d;
+        for (var d = 0; d < days.length; ++d) dayOf[days[d].date] = d;
+        // Measure over allHourly (bounded by cutoff) instead of dv.hours, which
+        // rebuilds on 30-min halfHour ticks: opening the popup after sitting idle
+        // then never re-measures the whole forecast on the click frame.
+        // Hours already over are skipped as timeline() skips them (allHourly starts
+        // at midnight), so no past hour widens a column; locNow() reads Date.now(),
+        // which no binding follows, so the clock still doesn't re-run this.
+        var all = weatherRoot.allHourly || [];
+        var nowMs = weatherRoot.locNow().getTime();
+        var span = [];
+        for (var k = 0; k < all.length; ++k) {
+            var hk = all[k];
+            if (cutoff !== "" && hk.date > cutoff) break;
+            if (new Date(hk.time).getTime() + (hk.spanHours > 0 ? hk.spanHours : 1) * 3600000 < nowMs) continue;
+            span.push(hk);
+        }
         for (var r = 0; r < rows.length; ++r) {
             for (var c = 0; c < rows[r].length; ++c) {
                 var id = rows[r][c];
                 if (id === "sun" || id === "moon" || out[id] !== undefined) continue;
                 var w = valueFont.advanceWidth("—"), seen = {};
                 var cueW = weatherRoot.metricHasDetail(id) ? (Math.max(10, Math.round(dv.fontPx * 0.78)) + 4) : 0;
-                for (var i = 0; i < hours.length; ++i) {
-                    var h = hours[i];
-                    var di = dayOf[h.date] !== undefined ? dayOf[h.date] : 0;
-                    // the weather: its condition over its temperature (DetailedElement)
-                    var label = id === "weather"
-                        ? weatherRoot.conditionText(weatherRoot.precipAwareCode(h.code, h.precip, h.precipAmt, h.snow, h.temp), h.day)
-                        : weatherRoot.metricLabel(id, di, h);
-                    var value = id === "weather" ? weatherRoot.tempStr(h.temp)
-                        : _plain(weatherRoot.metricValue(id, di, h, false));
-                    var key = label + "|" + value;
-                    if (seen[key]) continue;
-                    seen[key] = true;
-                    w = Math.max(w, labelFont.advanceWidth(label) + cueW, valueFont.advanceWidth(value));
+                // Daily-only metrics depend on dayIdx/date rather than individual
+                // hours, so measure once per day instead of 24× per day.
+                if (id === "hiLo" || id === "precipSum" || id === "snowSum"
+                        || id === "sunshine" || id === "pollen") {
+                    for (var di0 = 0; di0 < nDays; ++di0) {
+                        var dayStub = id === "pollen" ? ({ time: days[di0].date + "T12:00", date: days[di0].date }) : null;
+                        var dl = weatherRoot.metricLabel(id, di0, dayStub);
+                        var dvStr = _plain(weatherRoot.metricValue(id, di0, dayStub, false));
+                        var dkey = dl + "|" + dvStr;
+                        if (seen[dkey]) continue;
+                        seen[dkey] = true;
+                        w = Math.max(w, labelFont.advanceWidth(dl) + cueW, valueFont.advanceWidth(dvStr));
+                    }
+                } else {
+                    for (var i = 0; i < span.length; ++i) {
+                        var h = span[i];
+                        var di = dayOf[h.date] !== undefined ? dayOf[h.date] : 0;
+                        // the weather: its condition over its temperature (DetailedElement)
+                        var label = id === "weather"
+                            ? weatherRoot.conditionText(weatherRoot.precipAwareCode(h.code, h.precip, h.precipAmt, h.snow, h.temp), h.day)
+                            : weatherRoot.metricLabel(id, di, h);
+                        var value = id === "weather" ? weatherRoot.tempStr(h.temp)
+                            : _plain(weatherRoot.metricValue(id, di, h, false));
+                        var key = label + "|" + value;
+                        if (seen[key]) continue;
+                        seen[key] = true;
+                        w = Math.max(w, labelFont.advanceWidth(label) + cueW, valueFont.advanceWidth(value));
+                    }
+                    // the current hour shows the header's weather (DetailedElement)
+                    if (id === "weather")
+                        w = Math.max(w, labelFont.advanceWidth(weatherRoot.conditionText(weatherRoot.heroCode, weatherRoot.heroDay)),
+                                     valueFont.advanceWidth(weatherRoot.temperatureText));
                 }
-                // the current hour shows the header's weather (DetailedElement)
-                if (id === "weather")
-                    w = Math.max(w, labelFont.advanceWidth(weatherRoot.conditionText(weatherRoot.heroCode, weatherRoot.heroDay)),
-                                 valueFont.advanceWidth(weatherRoot.temperatureText));
                 out[id] = Math.ceil(w) + 1;
             }
         }
@@ -282,7 +356,7 @@ Item {
                 toolbar: toolbar
                 metrics: []
                 animate: dv.weatherRoot ? dv.weatherRoot.fullHeaderAnim : false
-                animCanBuild: dv.onScreen && dv.visible
+                animCanBuild: dv.iconsLive
                 animPlaying: dv.onScreen
             }
 
@@ -411,7 +485,7 @@ Item {
                             fontPx: dv.fontPx
                             fontWeight: dv.fontWeight
                             iconGap: dv.iconGap
-                            iconCanBuild: dv.onScreen && dv.visible
+                            iconCanBuild: dv.iconsLive
                             iconPlaying: dv.onScreen
                             textWidth: Math.min(dv.textWidths[modelData] || 0, Math.max(0, room))
                             Connections {

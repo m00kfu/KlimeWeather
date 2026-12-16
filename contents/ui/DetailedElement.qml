@@ -58,8 +58,7 @@ Item {
     implicitHeight: loader.item ? loader.item.implicitHeight : 0
 
     // Extra breakdown shown in a rich-text hover tooltip for elements that expose one.
-    readonly property string detailText: loader.item && loader.item.detail ? loader.item.detail : ""
-    readonly property bool hasDetail: detailText.length > 0
+    readonly property bool hasDetail: !!(loader.item && loader.item.hasDetail)
     // The tooltip shows on hover after the usual delay, and a click shows it at once
     // or hides it. One hidden by a click stays hidden while the pointer stays (hover
     // alone would bring it back after the delay); leaving the element hides it and
@@ -69,16 +68,18 @@ Item {
     property bool tipDismissed: false   // hidden by a click while hovered
     // the hover highlight and the info cues, lit while hovered or shown by a tap
     readonly property bool tipLit: elHover.hovered || tipPinned
+    readonly property bool _tipWanted: hasDetail && !tipDismissed && (tipPinned || elHover.hovered)
     function toggleTip() {
-        if (detailTip.visible) {
+        if (tipLoader.item && tipLoader.item.visible) {
             tipPinned = false;
             tipDismissed = true;
         } else {
             tipDismissed = false;
-            tipPinned = true;   // its delay drops to 0 with this
+            tipPinned = true;   // its delay drops to 0 with this, and activates tipLoader
             // A hover's delay may be running already, which a new delay doesn't
             // restart: opening now shows it without waiting for that.
-            detailTip.open();
+            if (tipLoader.item && tipLoader.item.liveHtml.length > 0)
+                tipLoader.item.open();
         }
     }
     HoverHandler {
@@ -101,21 +102,51 @@ Item {
                : "transparent"
         Behavior on color { ColorAnimation { duration: 150 } }
     }
-    ToolTip {
-        id: detailTip
-        parent: el
-        visible: el.hasDetail && !el.tipDismissed && (el.tipPinned || elHover.hovered)
-        delay: el.tipPinned ? 0 : Kirigami.Units.toolTipDelay
-        // closed by the tooltip itself (Escape, or a press elsewhere): no longer pinned
-        onClosed: el.tipPinned = false
-        contentItem: Label {
-            // the tooltip's own colours (see AlertIndicator)
-            Kirigami.Theme.colorSet: detailTip.Kirigami.Theme.colorSet
-            Kirigami.Theme.inherit: false
-            color: Kirigami.Theme.textColor
-            textFormat: Text.RichText
-            text: el.detailText
-            font: detailTip.font
+    // ToolTip and its rich-text detail HTML are built only on first hover/tap,
+    // saving 18+ popup instances, QTextDocument parses, and astronomy/peak scans
+    // when DetailedView opens or updates in the background.
+    Loader {
+        id: tipLoader
+        property bool _built: false
+        active: el._tipWanted || _built
+        onLoaded: _built = true
+        sourceComponent: detailTipComp
+    }
+    Component {
+        id: detailTipComp
+        ToolTip {
+            id: detailTip
+            parent: el
+            // Evaluated only while wanted so closed/unhovered data updates and
+            // hour scrolling do zero HTML formatting or astronomy work.
+            readonly property string liveHtml: (el._tipWanted && loader.item && loader.item.detailHtml)
+                                               ? loader.item.detailHtml() : ""
+            // Keep the last non-empty HTML during fade-out so the closing tooltip
+            // doesn't flash blank before its exit transition finishes.
+            property string cachedHtml: ""
+            onLiveHtmlChanged: if (liveHtml.length > 0) cachedHtml = liveHtml
+            // Created at the moment it is wanted, so `visible` would be true during
+            // creation; bindings run in declaration order there, and one evaluated
+            // before `delay` opened the first hover at once. Turning visible only
+            // once complete opens it as a change, with `delay` already in place.
+            property bool _complete: false
+            Component.onCompleted: {
+                if (liveHtml.length > 0) cachedHtml = liveHtml;
+                _complete = true;
+            }
+            visible: _complete && el._tipWanted && liveHtml.length > 0
+            delay: el.tipPinned ? 0 : Kirigami.Units.toolTipDelay
+            // closed by the tooltip itself (Escape, or a press elsewhere): no longer pinned
+            onClosed: el.tipPinned = false
+            contentItem: Label {
+                // the tooltip's own colours (see AlertIndicator)
+                Kirigami.Theme.colorSet: detailTip.Kirigami.Theme.colorSet
+                Kirigami.Theme.inherit: false
+                color: Kirigami.Theme.textColor
+                textFormat: Text.RichText
+                text: detailTip.liveHtml.length > 0 ? detailTip.liveHtml : detailTip.cachedHtml
+                font: detailTip.font
+            }
         }
     }
 
@@ -292,9 +323,12 @@ Item {
                 AirGauge { aqi: el.weatherRoot ? el.weatherRoot.airIndex(el.weatherRoot._airAt(reading.hour)) : NaN }
             }
             // Rich-text breakdown shown on hover (pressure trend, cloud layers, UV peak,
-            // wind Beaufort, sunshine/solar stats, air pollutants + dust, pollen).
-            readonly property string detail: el.weatherRoot
-                ? el.weatherRoot.metricDetail(el.elementId, el.dayIdx, hour) : ""
+            // wind Beaufort, sunshine/solar stats, air pollutants + dust, pollen, snowfall).
+            readonly property bool hasDetail: !!el.weatherRoot
+                && el.weatherRoot.metricHasDetailAt(el.elementId, el.dayIdx, hour)
+            function detailHtml() {
+                return el.weatherRoot ? el.weatherRoot.metricDetail(el.elementId, el.dayIdx, hour) : "";
+            }
             ColumnLayout {
                 spacing: 0
                 Layout.alignment: Qt.AlignVCenter
@@ -338,7 +372,8 @@ Item {
         RowLayout {
             id: weatherBlock
             spacing: el.iconGap
-            readonly property string detail: ""
+            readonly property bool hasDetail: false
+            function detailHtml() { return ""; }
             readonly property var hour: el.sample
             // The current hour shows what the header does — the current temperature
             // rather than the hour's forecast, which can round a degree apart. Another
@@ -417,7 +452,15 @@ Item {
             // how far along its arc the sun is: 0 at sunrise, 1 at sunset
             readonly property real along: !known ? 0 : up ? (t - rise.getTime()) / (set.getTime() - rise.getTime())
                                         : (t < rise.getTime() ? 0 : 1)
-            readonly property string detail: el.weatherRoot ? el.weatherRoot.sunDetail(el.dayIdx, el.day) : ""
+            readonly property bool hasDetail: !!el.weatherRoot && !!el.day && !!el.day.date
+                && !!Plasmoid.configuration
+                && Plasmoid.configuration.latitude !== undefined
+                && Plasmoid.configuration.longitude !== undefined
+                && !isNaN(Plasmoid.configuration.latitude)
+                && !isNaN(Plasmoid.configuration.longitude)
+            function detailHtml() {
+                return el.weatherRoot ? el.weatherRoot.sunDetail(el.dayIdx, el.day) : "";
+            }
 
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
@@ -581,7 +624,7 @@ Item {
     // else it is faint, and bright from the top to the needle: how far the pressure is
     // below or above normal. The needle swings to a new hour's pressure, and up from the
     // low end as the element comes in.
-    component PressureGauge: Canvas {
+    component PressureGauge: Item {
         id: gauge
         property real hPa: NaN
         readonly property real low: 963
@@ -594,13 +637,15 @@ Item {
         readonly property real sweep: el.arcSweep
         readonly property bool colored: el.coloredIcons
         readonly property color lineColor: Kirigami.Theme.textColor
-        // the scale's colours, low to high
-        readonly property var stops: [[0, "#7e57c2"], [0.25, "#42a5f5"], [0.5, "#66bb6a"],
-                                      [0.75, "#ffb300"], [1, "#f4511e"]]
+        // the scale's colours, low to high, pre-parsed so the ring doesn't re-parse
+        // hex strings on every segment
+        readonly property var stops: [[0, Qt.color("#7e57c2")], [0.25, Qt.color("#42a5f5")],
+                                      [0.5, Qt.color("#66bb6a")], [0.75, Qt.color("#ffb300")],
+                                      [1, Qt.color("#f4511e")]]
         function scaleColor(t) {
             for (var i = 1; i < stops.length; ++i) {
                 if (t > stops[i][0] && i < stops.length - 1) continue;
-                var a = Qt.color(stops[i - 1][1]), b = Qt.color(stops[i][1]);
+                var a = stops[i - 1][1], b = stops[i][1];
                 var u = Math.max(0, Math.min(1, (t - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0])));
                 return Qt.rgba(a.r + (b.r - a.r) * u, a.g + (b.g - a.g) * u, a.b + (b.b - a.b) * u, 1);
             }
@@ -608,69 +653,107 @@ Item {
         }
         implicitWidth: el.iconSize
         implicitHeight: el.iconSize
-        onAtChanged: requestPaint()
-        onHPaChanged: requestPaint()
-        onSweepChanged: requestPaint()
-        onColoredChanged: requestPaint()
-        onLineColorChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        onPaint: {
-            var ctx = getContext("2d");
-            ctx.reset();
-            var size = Math.min(width, height), cx = width / 2, cy = height / 2;
-            var lw = Math.max(2, size * 0.065), R = size / 2 - lw / 2 - 0.5;
-            if (R <= 0) return;
-            // the ring from its low end (bottom left) round over the top to its high
-            // end (bottom right); `gap`: half the opening at the top, as an angle
-            var start = 0.75 * Math.PI, span = 1.5 * Math.PI, top = 1.5 * Math.PI, gap = lw * 0.6 / R;
-            var c = lineColor, known = !isNaN(hPa), needle = start + span * at * sweep, i;
-            ctx.lineWidth = lw;
-            ctx.lineCap = "butt";
-            if (colored) {
-                // short pieces, each in the colour of its place on the scale, a hair
-                // over their neighbours so no seam shows between them
-                var halves = [[start, top - gap], [top + gap, start + span]], n = 24, over = 0.01;
-                for (var h = 0; h < 2; ++h) {
-                    var a0 = halves[h][0], a1 = halves[h][1];
-                    for (i = 0; i < n; ++i) {
-                        var s0 = a0 + (a1 - a0) * i / n, s1 = a0 + (a1 - a0) * (i + 1) / n;
-                        ctx.strokeStyle = scaleColor(((s0 + s1) / 2 - start) / span);
-                        ctx.beginPath();
-                        ctx.arc(cx, cy, R, s0 - (i > 0 ? over : 0), s1 + (i < n - 1 ? over : 0), false);
-                        ctx.stroke();
+
+        // Static ring layer: paints the 48-segment colour scale (or faint monochrome
+        // track) once, and only repaints on colour/theme/size changes — never during
+        // the entrance sweep or hour scrolling.
+        Canvas {
+            id: ringCanvas
+            anchors.fill: parent
+            readonly property bool colored: gauge.colored
+            readonly property color lineColor: gauge.lineColor
+            onColoredChanged: requestPaint()
+            onLineColorChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.reset();
+                var size = Math.min(width, height), cx = width / 2, cy = height / 2;
+                var lw = Math.max(2, size * 0.065), R = size / 2 - lw / 2 - 0.5;
+                if (R <= 0) return;
+                // the ring from its low end (bottom left) round over the top to its high
+                // end (bottom right); `gap`: half the opening at the top, as an angle
+                var start = 0.75 * Math.PI, span = 1.5 * Math.PI, top = 1.5 * Math.PI, gap = lw * 0.6 / R;
+                ctx.lineWidth = lw;
+                ctx.lineCap = "butt";
+                if (colored) {
+                    // short pieces, each in the colour of its place on the scale, a hair
+                    // over their neighbours so no seam shows between them
+                    var halves = [[start, top - gap], [top + gap, start + span]], n = 24, over = 0.01;
+                    for (var h = 0; h < 2; ++h) {
+                        var a0 = halves[h][0], a1 = halves[h][1];
+                        for (var i = 0; i < n; ++i) {
+                            var s0 = a0 + (a1 - a0) * i / n, s1 = a0 + (a1 - a0) * (i + 1) / n;
+                            ctx.strokeStyle = gauge.scaleColor(((s0 + s1) / 2 - start) / span);
+                            ctx.beginPath();
+                            ctx.arc(cx, cy, R, s0 - (i > 0 ? over : 0), s1 + (i < n - 1 ? over : 0), false);
+                            ctx.stroke();
+                        }
                     }
+                } else {
+                    var c = lineColor;
+                    ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.3);
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, R, start, top - gap, false);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, R, top + gap, start + span, false);
+                    ctx.stroke();
                 }
-            } else {
-                ctx.strokeStyle = Qt.rgba(c.r, c.g, c.b, 0.3);
-                ctx.beginPath();
-                ctx.arc(cx, cy, R, start, top - gap, false);
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.arc(cx, cy, R, top + gap, start + span, false);
-                ctx.stroke();
-                if (known && (needle < top - gap || needle > top + gap)) {
+            }
+        }
+
+        // Dynamic needle layer (plus the monochrome active arc from top to needle):
+        // only 2–3 primitives per animation frame.
+        Canvas {
+            id: needleCanvas
+            anchors.fill: parent
+            readonly property real at: gauge.at
+            readonly property real hPa: gauge.hPa
+            readonly property real sweep: gauge.sweep
+            readonly property bool colored: gauge.colored
+            readonly property color lineColor: gauge.lineColor
+            onAtChanged: requestPaint()
+            onHPaChanged: requestPaint()
+            onSweepChanged: requestPaint()
+            onColoredChanged: requestPaint()
+            onLineColorChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onPaint: {
+                var ctx = getContext("2d");
+                ctx.reset();
+                var known = !isNaN(hPa);
+                if (!known) return;
+                var size = Math.min(width, height), cx = width / 2, cy = height / 2;
+                var lw = Math.max(2, size * 0.065), R = size / 2 - lw / 2 - 0.5;
+                if (R <= 0) return;
+                var start = 0.75 * Math.PI, span = 1.5 * Math.PI, top = 1.5 * Math.PI, gap = lw * 0.6 / R;
+                var c = lineColor, needle = start + span * at * sweep;
+                if (!colored && (needle < top - gap || needle > top + gap)) {
+                    ctx.lineWidth = lw;
+                    ctx.lineCap = "butt";
                     ctx.strokeStyle = c;
                     ctx.beginPath();
                     if (needle < top) ctx.arc(cx, cy, R, needle, top - gap, false);
                     else ctx.arc(cx, cy, R, top + gap, needle, false);
                     ctx.stroke();
                 }
+                // the needle, from a short tail past the hub to just inside the ring
+                var reach = R - lw * 1.5, tail = size * 0.1, dx = Math.cos(needle), dy = Math.sin(needle);
+                ctx.strokeStyle = c;
+                ctx.lineWidth = Math.max(1.5, size * 0.055);
+                ctx.lineCap = "round";
+                ctx.beginPath();
+                ctx.moveTo(cx - tail * dx, cy - tail * dy);
+                ctx.lineTo(cx + reach * dx, cy + reach * dy);
+                ctx.stroke();
+                ctx.fillStyle = c;
+                ctx.beginPath();
+                ctx.arc(cx, cy, Math.max(2, size * 0.085), 0, 2 * Math.PI, false);
+                ctx.fill();
             }
-            if (!known) return;
-            // the needle, from a short tail past the hub to just inside the ring
-            var reach = R - lw * 1.5, tail = size * 0.1, dx = Math.cos(needle), dy = Math.sin(needle);
-            ctx.strokeStyle = c;
-            ctx.lineWidth = Math.max(1.5, size * 0.055);
-            ctx.lineCap = "round";
-            ctx.beginPath();
-            ctx.moveTo(cx - tail * dx, cy - tail * dy);
-            ctx.lineTo(cx + reach * dx, cy + reach * dy);
-            ctx.stroke();
-            ctx.fillStyle = c;
-            ctx.beginPath();
-            ctx.arc(cx, cy, Math.max(2, size * 0.085), 0, 2 * Math.PI, false);
-            ctx.fill();
         }
     }
 
@@ -867,7 +950,10 @@ Item {
             function clock(ms) {
                 return isNaN(ms) || !el.weatherRoot ? "—" : el.weatherRoot._sunClock(Solar.toLocalIso(ms + 30000, el.utcOffset)) || "—";
             }
-            readonly property string detail: el.weatherRoot ? el.weatherRoot.moonDetail(el.refUtcMs, el.utcOffset) : ""
+            readonly property bool hasDetail: !!el.weatherRoot && !isNaN(el.refUtcMs)
+            function detailHtml() {
+                return el.weatherRoot ? el.weatherRoot.moonDetail(el.refUtcMs, el.utcOffset) : "";
+            }
 
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter

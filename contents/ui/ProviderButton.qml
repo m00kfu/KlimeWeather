@@ -16,6 +16,7 @@ import org.kde.kirigami as Kirigami
 AbstractButton {
     id: btn
     property var root: null   // weatherRoot reference
+    property Item toolbar: null
     property int fontSize: 16   // the name's pixel size; the logo scales with it
     readonly property var source: root ? root.provider : null
     // the forecast in use, and whether a click switches to another
@@ -66,10 +67,7 @@ AbstractButton {
     }
 
     onClicked: if (root && switches) root.toggleProvider()
-    Accessible.name: sourceName
-    Accessible.description: ToolTip.text
-    ToolTip.visible: hovered && switches
-    ToolTip.text: {
+    readonly property string tipText: {
         if (!switches || !root.otherSource) return "";
         if (root.inFailover)
             return i18nc("@info:tooltip %1 is the preferred forecast, which failed to load",
@@ -77,4 +75,9 @@ AbstractButton {
                          root.otherSource.text);
         return i18n("Switch to %1", root.otherSource.text);
     }
+    readonly property bool _tipWant: visible && hovered && switches && tipText.length > 0
+    on_TipWantChanged: if (toolbar) toolbar.setTipTarget(btn, _tipWant)
+    Component.onDestruction: if (toolbar) toolbar.setTipTarget(btn, false)
+    Accessible.name: sourceName
+    Accessible.description: tipText
 }

@@ -12,7 +12,12 @@ import org.kde.kirigami as Kirigami
 ToolButton {
     id: pin
     property var root: null   // weatherRoot reference
+    property Item toolbar: null
     readonly property bool active: root ? root.keepOpen : false
+    readonly property string tipText: active ? i18n("Unpin window") : i18n("Keep window open")
+    readonly property bool _tipWant: visible && hovered && tipText.length > 0
+    on_TipWantChanged: if (toolbar) toolbar.setTipTarget(pin, _tipWant)
+    Component.onDestruction: if (toolbar) toolbar.setTipTarget(pin, false)
     // the glyph's size, the toolbar buttons' (their glyphs are drawn on a 24 px grid)
     property int size: 24
 
@@ -34,7 +39,5 @@ ToolButton {
     // a binding to keepOpen. Both layouts carry their own pin and the hidden one is kept
     // alive, so each must follow the shared setting rather than its own click history.
     onClicked: if (root) root.setKeepOpen(!root.keepOpen)
-    Accessible.name: ToolTip.text
-    ToolTip.visible: hovered
-    ToolTip.text: active ? i18n("Unpin window") : i18n("Keep window open")
+    Accessible.name: tipText
 }

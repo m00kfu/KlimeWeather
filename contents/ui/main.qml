@@ -84,6 +84,9 @@ PlasmoidItem {
     function keyedTip(text, keys) {
         return text ? i18nc("@info:tooltip a button's name, then its keyboard key(s) in brackets", "%1 (%2)", text, keys) : "";
     }
+    // Emitted when Escape is pressed inside the popup so non-popup overlays (like
+    // TopRowTooltip) dismiss without consuming Escape from Plasma.
+    signal escapePressed()
     hideOnWindowDeactivate: !keepOpen
     // Build the popup's content in the background when the widget loads, instead of
     // on the first click. Without it the first open had to construct the whole view
@@ -4671,6 +4674,7 @@ PlasmoidItem {
             if (root.expanded && !root.planar) forceActiveFocus();
         }
         function handleKey(e) {
+            if (e.key === Qt.Key_Escape) { root.escapePressed(); return; }
             if (!root.hasLocation) return;
             var mod = e.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier);
             if (mod !== Qt.NoModifier) return;

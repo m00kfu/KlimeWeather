@@ -11,6 +11,8 @@ import org.kde.kirigami as Kirigami
 
 AbstractButton {
     id: btn
+    property Item toolbar: null
+    property string tipText: ""
     // file name in contents/icons/toolbar/, without ".svg"
     property string iconName: ""
     // how faint the glyph gets while disabled (e.g. refresh during a fetch)
@@ -39,6 +41,9 @@ AbstractButton {
         opacity: btn.enabled ? 1 : btn.disabledOpacity
     }
 
-    Accessible.name: ToolTip.text
-    ToolTip.visible: hovered
+    readonly property bool _tipWant: visible && hovered && tipText.length > 0
+    on_TipWantChanged: if (toolbar) toolbar.setTipTarget(btn, _tipWant)
+    Component.onDestruction: if (toolbar) toolbar.setTipTarget(btn, false)
+
+    Accessible.name: tipText
 }

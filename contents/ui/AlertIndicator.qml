@@ -5,16 +5,29 @@
  * Toolbar icon size). Hover shows the full alert headline + description: its text
  * selectable (and copied as it is selected, for a middle-click paste), its web
  * addresses links that open in the browser.
+ *
+ * That tooltip is an item drawn in the view's WeatherToolbar, placed under the mark,
+ * not a QQC2 ToolTip: those rely on Qt flipping them below a control in the popup's
+ * top row, which fails when Qt's idea of the window size goes wrong, and the tooltip
+ * then lands on the top row's buttons and takes their clicks (see TopRowTooltip). It
+ * keeps the look of the ToolTip it was, declared here: the desktop style's
+ * (org/kde/desktop/ToolTip.qml), as the Detailed view's element tooltips have. Like a
+ * popup, it keeps the presses, wheel turns and hover over it from what is under it.
  * Copyright 2026  pku188, bvlthvzvr — SPDX-License-Identifier: GPL-2.0-or-later
  */
+// the tooltip's Component reaches this file's ids
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Window
 import org.kde.kirigami as Kirigami
 
 Kirigami.Icon {
     id: indicator
 
     property var weatherRoot
+    // the view's WeatherToolbar, which the tooltip is drawn in, above the rest of the view
+    property Item toolbar: null
     readonly property var alert: weatherRoot ? weatherRoot.topAlert : null
     // the toolbar glyphs' size
     property int size: weatherRoot ? weatherRoot.toolbarIconSize : 24
@@ -33,14 +46,32 @@ Kirigami.Icon {
     // the small icon doesn't steal the hover and flicker). Visibility is driven
     // imperatively with two timers: a short SHOW delay, and a small HIDE grace so
     // the instant with neither hovered — crossing the gap from the icon onto the
-    // tooltip — doesn't blink it off.
-    readonly property bool _wantTip: (hov.hovered || tipHov.hovered) && indicator.alert !== null
+    // tooltip — doesn't blink it off. The tooltip is only built on the first hover.
+    property bool _tipHovered: false
+    property bool _tipShown: false
+    readonly property bool _wantTip: (hov.hovered || _tipHovered) && indicator.alert !== null
     on_WantTipChanged: {
-        if (_wantTip) { hideTimer.stop(); showTimer.restart(); }
+        if (_wantTip) { tipLoader.active = true; hideTimer.stop(); showTimer.restart(); }
         else          { showTimer.stop(); hideTimer.restart(); }
     }
-    Timer { id: showTimer; interval: 150; onTriggered: tip.visible = true }
-    Timer { id: hideTimer; interval: 130; onTriggered: tip.visible = false }
+    Timer { id: showTimer; interval: 150; onTriggered: indicator._tipShown = true }
+    Timer { id: hideTimer; interval: 130; onTriggered: indicator._tipShown = false }
+
+    // At once, with the popup closing or the layout switching away, and on Escape.
+    function _hideTip() {
+        showTimer.stop();
+        hideTimer.stop();
+        _tipShown = false;
+        // a hidden item's hover handler may not hear the pointer leave
+        _tipHovered = false;
+    }
+    readonly property bool _onScreen: Window.visibility !== Window.Hidden
+    on_OnScreenChanged: if (!_onScreen) _hideTip()
+    onVisibleChanged: if (!visible) _hideTip()
+    Connections {
+        target: indicator.weatherRoot
+        function onEscapePressed() { indicator._hideTip(); }
+    }
 
     // The alert's text as rich text: the rest escaped, the line breaks kept, and each
     // web address a link in `linkColor` (the punctuation that ends a sentence after one
@@ -53,55 +84,115 @@ Kirigami.Icon {
     }
     readonly property string _detail: weatherRoot ? weatherRoot.alertDetail() : ""
 
-    ToolTip {
-        id: tip
-        parent: indicator
-        delay: 0   // timing is handled by the timers above
-        // No fades: the timers above already pace it, and a re-show in the middle of
-        // the style's fade-out left the box stuck half transparent.
-        enter: null
-        exit: null
-        // The popup sizes itself to the content's IMPLICIT size, so cap the wrapper:
-        // width caps the wrap, height caps the box — a long alert scrolls inside the
-        // ScrollView (wheel works because the pointer is over the hovered tooltip)
-        // instead of running off-screen.
-        contentItem: Item {
-            // The colours the style draws the tooltip's background in (its own text
-            // takes them too): the tooltip's Kirigami colour set. The palette's
-            // toolTipText needn't match that background — on a user's Plasma it came out
-            // black on a dark tooltip, whatever the colour scheme.
-            Kirigami.Theme.colorSet: tip.Kirigami.Theme.colorSet
+    Loader {
+        id: tipLoader
+        parent: indicator.toolbar ? indicator.toolbar : indicator
+        z: 101   // over the top-row tooltip's (100)
+        active: false
+        sourceComponent: Item {
+            id: tip
+            // the desktop style's ToolTip: 6 px inside the window, 6 px padding, 3 px
+            // under the mark
+            readonly property int margin: 6
+            readonly property int pad: 6
+            readonly property int gap: 3
+            // the window's size, and its top left here (set by place(); no clip between
+            // the view and the window): the room the ToolTip was kept in
+            readonly property real windowWidth: indicator.Window.width > 0 ? indicator.Window.width : Kirigami.Units.gridUnit * 40
+            readonly property real windowHeight: indicator.Window.height > 0 ? indicator.Window.height : Kirigami.Units.gridUnit * 40
+            property point windowOrigin: Qt.point(0, 0)
+            // the room that leaves the text, across the window and under the mark
+            readonly property real roomWidth: windowWidth - (margin + pad) * 2
+            readonly property real roomHeight: windowOrigin.y + windowHeight - y - margin - pad * 2
+            // its colours: the tooltip's, or the complementary ones on a complementary view
+            Kirigami.Theme.colorSet: indicator.Kirigami.Theme.colorSet === Kirigami.Theme.Complementary
+                                     ? Kirigami.Theme.Complementary : Kirigami.Theme.Tooltip
             Kirigami.Theme.inherit: false
-            implicitWidth: Math.min(measure.implicitWidth, Kirigami.Units.gridUnit * 19)
-            implicitHeight: Math.min(tipText.implicitHeight, Kirigami.Units.gridUnit * 22)
-            HoverHandler { id: tipHov }
-            // the text's width on one line, which the wrapped text below can't tell
-            Label {
-                id: measure
-                visible: false
-                text: indicator._detail
-                font: tipText.font
+
+            visible: indicator._tipShown
+            width: Math.ceil(content.width) + pad * 2
+            height: Math.ceil(content.height) + pad * 2
+
+            // Under the mark, 3 px from it, centred on it but kept 6 px inside the
+            // window, where Qt put the ToolTip when it flipped it below.
+            function place() {
+                windowOrigin = tipLoader.mapFromItem(null, 0, 0);
+                var p = indicator.mapToItem(tipLoader, 0, 0);
+                var cx = Math.round(p.x + (indicator.width - width) / 2);
+                x = Math.max(windowOrigin.x + margin, Math.min(windowOrigin.x + windowWidth - margin - width, cx));
+                y = Math.round(p.y + indicator.height + gap);
             }
-            ScrollView {
-                id: tipScroll
+            onVisibleChanged: if (visible) place()
+            onWidthChanged: if (visible) place()
+            MoveWatcher {
+                item: tip.visible ? indicator : null
+                frame: tipLoader
+                onMoved: tip.place()
+            }
+
+            // blocking: items under the tooltip don't take the hover too
+            HoverHandler {
+                blocking: true
+                onHoveredChanged: indicator._tipHovered = hovered
+            }
+            // the presses and wheel turns the text leaves, kept from what is under the box
+            MouseArea {
                 anchors.fill: parent
-                contentWidth: availableWidth   // vertical scroll only
-                // Selectable, unlike a Label. Long addresses break anywhere rather than
-                // run out of the box.
-                TextEdit {
-                    id: tipText
-                    width: tipScroll.availableWidth
-                    readOnly: true
-                    selectByMouse: true
-                    textFormat: TextEdit.RichText
-                    wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
-                    text: indicator._richDetail(indicator._detail, Kirigami.Theme.linkColor)
-                    font: tip.font
-                    color: Kirigami.Theme.textColor
-                    selectionColor: Kirigami.Theme.highlightColor
-                    selectedTextColor: Kirigami.Theme.highlightedTextColor
-                    onLinkActivated: (link) => Qt.openUrlExternally(link)
-                    HoverHandler { cursorShape: tipText.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
+                acceptedButtons: Qt.AllButtons
+                onWheel: (wheel) => { wheel.accepted = true; }
+            }
+
+            Kirigami.ShadowedRectangle {
+                anchors.fill: parent
+                radius: Kirigami.Units.cornerRadius
+                color: Kirigami.Theme.backgroundColor
+                shadow.xOffset: 0
+                shadow.yOffset: 4
+                shadow.size: 16
+                shadow.color: Qt.rgba(0, 0, 0, 0.2)
+                border.width: 1
+                border.color: Kirigami.ColorUtils.linearInterpolation(color, Kirigami.Theme.textColor, Kirigami.Theme.frameContrast)
+            }
+
+            // Capped: width caps the wrap, height caps the box — a long alert scrolls
+            // inside the ScrollView instead of running out of the window.
+            Item {
+                id: content
+                x: tip.pad
+                y: tip.pad
+                width: Math.max(Kirigami.Units.gridUnit,
+                                Math.min(measure.implicitWidth, Kirigami.Units.gridUnit * 19, tip.roomWidth))
+                height: Math.max(Kirigami.Units.gridUnit,
+                                 Math.min(tipText.implicitHeight, Kirigami.Units.gridUnit * 22, tip.roomHeight))
+                // the text's width on one line, which the wrapped text below can't tell
+                Text {
+                    id: measure
+                    visible: false
+                    text: indicator._detail
+                    textFormat: Text.PlainText
+                    font: tipText.font
+                }
+                ScrollView {
+                    id: tipScroll
+                    anchors.fill: parent
+                    contentWidth: availableWidth   // vertical scroll only
+                    // Selectable, unlike a Label. Long addresses break anywhere rather than
+                    // run out of the box.
+                    TextEdit {
+                        id: tipText
+                        width: tipScroll.availableWidth
+                        readOnly: true
+                        selectByMouse: true
+                        textFormat: TextEdit.RichText
+                        wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
+                        text: indicator._richDetail(indicator._detail, Kirigami.Theme.linkColor)
+                        font: Kirigami.Theme.defaultFont
+                        color: Kirigami.Theme.textColor
+                        selectionColor: Kirigami.Theme.highlightColor
+                        selectedTextColor: Kirigami.Theme.highlightedTextColor
+                        onLinkActivated: (link) => Qt.openUrlExternally(link)
+                        HoverHandler { cursorShape: tipText.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
+                    }
                 }
             }
         }

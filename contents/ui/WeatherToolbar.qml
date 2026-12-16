@@ -101,6 +101,28 @@ Item {
     anchors.fill: parent
     z: 10
 
+    // Shared plain in-scene tooltip for all top-row controls (pin, step arrows,
+    // refresh, location, weather source); sits above header content and never
+    // intercepts pointer events.
+    function setTipTarget(item, want) {
+        if (want) topTip.showFor(item);
+        else topTip.hide(item);
+    }
+
+    Connections {
+        target: bar.root
+        function onExpandedChanged() {
+            if (bar.root && !bar.root.expanded) topTip.dismissImmediate();
+        }
+        function onEscapePressed() { topTip.hide(); }
+    }
+
+    TopRowTooltip {
+        id: topTip
+        anchors.fill: parent
+        z: 100
+    }
+
     PinButton {
         id: pin
         // Level with the top buttons' glyphs: those buttons add a 2 px plate margin
@@ -110,6 +132,7 @@ Item {
         anchors.topMargin: row.anchors.topMargin + 2
         anchors.leftMargin: Math.round(bar.pad * 0.35)
         root: bar.root
+        toolbar: bar
         size: bar.iconSize
         // pinning is meaningless on the desktop (the widget is always shown), and the
         // system tray draws its own pin button in the tray header — only a standalone
@@ -128,6 +151,7 @@ Item {
         StepButtons {
             visible: bar.stepButtons
             root: bar.root
+            toolbar: bar
             canBack: bar.canStepBack
             canForward: bar.canStepForward
             backText: bar.stepBackText
@@ -141,11 +165,12 @@ Item {
             height: 1
         }
         ToolbarButton {
+            toolbar: bar
             glyphSize: bar.iconSize
             iconName: "refresh"
             enabled: bar.root && !bar.root.loading
             onClicked: if (bar.root) bar.root.fetchWeather()
-            ToolTip.text: bar.root ? bar.root.refreshToolTip() : i18n("Refresh")
+            tipText: bar.root ? bar.root.refreshToolTip() : i18n("Refresh")
         }
     }
 }

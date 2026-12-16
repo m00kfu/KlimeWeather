@@ -13,6 +13,7 @@ import QtQuick.Controls
 Row {
     id: steps
     property var root: null   // weatherRoot reference
+    property Item toolbar: null
     property bool canBack: false
     property bool canForward: false
     property string backText: ""
@@ -23,20 +24,22 @@ Row {
     spacing: 2
 
     ToolbarButton {
+        toolbar: steps.toolbar
         glyphSize: steps.iconSize
         iconName: "arrow-back"
         enabled: steps.canBack
         disabledOpacity: 0.5
         onClicked: steps.stepped(-1)
         // with the key that does the same (the popup's Left / Right)
-        ToolTip.text: steps.root ? steps.root.keyedTip(steps.backText, "←") : steps.backText
+        tipText: steps.root ? steps.root.keyedTip(steps.backText, "←") : steps.backText
     }
     ToolbarButton {
+        toolbar: steps.toolbar
         glyphSize: steps.iconSize
         iconName: "arrow-forward"
         enabled: steps.canForward
         disabledOpacity: 0.5
         onClicked: steps.stepped(1)
-        ToolTip.text: steps.root ? steps.root.keyedTip(steps.forwardText, "→") : steps.forwardText
+        tipText: steps.root ? steps.root.keyedTip(steps.forwardText, "→") : steps.forwardText
     }
 }

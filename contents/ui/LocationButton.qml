@@ -14,6 +14,7 @@ import org.kde.kirigami as Kirigami
 AbstractButton {
     id: btn
     property var root: null   // weatherRoot reference
+    property Item toolbar: null
     property int fontSize: 26
 
     readonly property var savedLocations: root ? root.savedLocations : []
@@ -156,8 +157,10 @@ AbstractButton {
             root.openLocationSettings();
         }
     }
+    readonly property string tipText: hasMenu ? i18n("Switch or change location") : i18n("Change location")
+    readonly property bool _tipWant: visible && hovered && !locationMenu.visible && tipText.length > 0
+    on_TipWantChanged: if (toolbar) toolbar.setTipTarget(btn, _tipWant)
+    Component.onDestruction: if (toolbar) toolbar.setTipTarget(btn, false)
     Accessible.name: label.text
-    Accessible.description: ToolTip.text
-    ToolTip.visible: hovered && !locationMenu.visible
-    ToolTip.text: hasMenu ? i18n("Switch or change location") : i18n("Change location")
+    Accessible.description: tipText
 }

@@ -181,6 +181,7 @@ ColumnLayout {
             // centred on the location's capitals, the line the toolbar buttons are on
             y: Math.round(locationButton.capCenter - height / 2)
             root: block.weatherRoot
+            toolbar: block.toolbar
             fontSize: block.providerFontSize
         }
 
@@ -191,6 +192,7 @@ ColumnLayout {
             height: implicitHeight
             x: rightLimit - width
             root: block.weatherRoot
+            toolbar: block.toolbar
             fontSize: block.locationFontSize
         }
 
@@ -199,6 +201,7 @@ ColumnLayout {
         AlertIndicator {
             id: alertMark
             weatherRoot: block.weatherRoot
+            toolbar: block.toolbar
             width: implicitWidth
             height: implicitHeight
             x: locationButton.x - locationLine.alertGap - width

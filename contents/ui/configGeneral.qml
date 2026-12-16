@@ -1,6 +1,6 @@
 /*
- * General settings, in three tabs: General — the forecasts, the air quality data,
- * refresh, alerts and the day's start — Units, and Shortcuts: a list of the popup's keys (main.qml handleKey)
+ * General settings, in three tabs: General — the forecasts, refresh, alerts and the
+ * day's start — Units, and Shortcuts: a list of the popup's keys (main.qml handleKey)
  * and Ctrl + wheel over the graph, nothing to set.
  * (Location → configLocation.qml; graph detail and the per-layout header-info
  *  pickers → configAppearance.qml, inside the layout tabs.)
@@ -33,7 +33,6 @@ Item {
     property int    cfg_detailDayStartHour
     property string cfg_forecastSource
     property string cfg_alternativeSource
-    property string cfg_airQualitySource
     property alias  cfg_forecastDays: forecastDaysSpin.value
 
     // The forecasts to choose from, as the widget lists them (providers/sources.js),
@@ -110,7 +109,6 @@ Item {
     function syncControls() {
         forecastCombo.sync();
         alternativeCombo.sync();
-        airSourceCombo.sync();
         alertLevelCombo.sync();
         unitCombo.sync();
         windUnitCombo.sync();
@@ -194,23 +192,6 @@ Item {
                         Component.onCompleted: sync()
                         onActivated: page.cfg_alternativeSource = model[currentIndex].id
                         ToolTip.text: i18n("The forecast the source button in the widget switches to, and back. None keeps the button from switching.")
-                    }
-                    ConfigComboBox {
-                        id: airSourceCombo
-                        Kirigami.FormData.label: i18n("Air quality data:")
-                        textRole: "text"
-                        model: [
-                            { text: i18n("CAMS Europe"), value: "europe" },
-                            { text: i18n("CAMS global"), value: "global" }
-                        ]
-                        function sync() {
-                            currentIndex = 0;   // CAMS Europe, also for a value no longer listed
-                            for (var i = 0; i < model.length; ++i)
-                                if (model[i].value === page.cfg_airQualitySource) { currentIndex = i; break; }
-                        }
-                        Component.onCompleted: sync()
-                        onActivated: page.cfg_airQualitySource = model[currentIndex].value
-                        ToolTip.text: i18n("The model the Air quality element's index comes from. CAMS Europe is finer, about 11 km, but covers only Europe and four days: elsewhere, after those, and when it has no data, CAMS global, about 45 km, is used. Pollen always comes from CAMS Europe.")
                     }
                     RowLayout {
                         Kirigami.FormData.label: i18n("Weather alerts:")

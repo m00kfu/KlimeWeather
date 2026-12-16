@@ -799,8 +799,9 @@ PlasmoidItem {
     // only while one of them is shown, after a forecast comes in and at most every half
     // hour, for the middle of the 0.1° square the location is in (_airCoord) — the data's
     // own grid in Europe, so only the square leaves the machine for them, not the point.
-    // The index can come from CAMS global instead: chosen (airSource), or in place of a
-    // CAMS Europe forecast that came without data (_airParse).
+    // Open-Meteo combines the two, hour by hour: CAMS Europe where it has data, CAMS
+    // global elsewhere and after its run ends; and a CAMS Europe forecast that came
+    // without data gives way to CAMS global's (_airParse).
     // Visibility comes with Open-Meteo's forecast (MET Norway's has none).
     readonly property bool airWanted: {
         var air = function (id) { return id === "airQuality" || id === "pollen"; };
@@ -810,23 +811,15 @@ PlasmoidItem {
             || hourlyMetrics.some(function (slot) { return air(slot.id) || slot.fallbacks.some(air); });
     }
     onAirWantedChanged: if (airWanted) fetchAir()
-    // Where the index comes from (General → Air quality data): "europe" Open-Meteo's
-    // own pick — CAMS Europe in Europe for its four days, CAMS global elsewhere and
-    // after — or "global" CAMS global everywhere. Pollen is CAMS Europe's alone, so
-    // it comes from Open-Meteo's pick either way.
-    readonly property string airSource: Plasmoid.configuration.airQualitySource === "global" ? "global" : "europe"
-    onAirSourceChanged: fetchAir()
-    // what the index shown came from: "" Open-Meteo's pick, "global" CAMS global as
-    // chosen, "fallback" CAMS global in place of CAMS Europe, which came without data
-    property string airModel: ""
-    // the hour ("YYYY-MM-DDTHH") → { eu, us, euBy, usBy }: the European and the US
-    // index, and each pollutant's own index on each
+    // the hour ("YYYY-MM-DDTHH") → { eu, us, euBy, usBy, global }: the European and
+    // the US index, each pollutant's own index on each, and whether they are CAMS
+    // global's (_airParse)
     property var airByHour: ({})
     // the day ("YYYY-MM-DD") → { birch: 85, … }: each pollen type's mean over the day
     // (pollen/m³), for the types with data; {} outside Europe
     property var pollenByDay: ({})
     property int _airGen: 0
-    property string _airKey: ""      // the square's middle, time zone and airSource the data is for
+    property string _airKey: ""      // the square's middle and time zone the data is for
     property real _airFetched: 0     // when it came (ms)
     readonly property var airPollutants: ["pm2_5", "pm10", "ozone", "nitrogen_dioxide", "sulphur_dioxide", "carbon_monoxide"]
     readonly property var pollenTypes: ["alder", "birch", "grass", "mugwort", "olive", "ragweed"]
@@ -845,17 +838,15 @@ PlasmoidItem {
         if (lat === undefined || lon === undefined || isNaN(lat) || isNaN(lon)) return;
         var tz = locationTimezone || "auto";
         var aLat = _airCoord(lat), aLon = _airCoord(lon);
-        var key = aLat + "," + aLon + "," + tz + "," + airSource;
+        var key = aLat + "," + aLon + "," + tz;
         if (key === _airKey && Date.now() - _airFetched < 30 * 60000) return;
-        // another place's (or model's) air never shows here, not even until the new one comes
-        if (key !== _airKey && Object.keys(airByHour).length) { airByHour = ({}); pollenByDay = ({}); airModel = ""; }
+        // another place's air never shows here, not even until the new one comes
+        if (key !== _airKey && Object.keys(airByHour).length) { airByHour = ({}); pollenByDay = ({}); }
         var vars = ["european_aqi", "us_aqi", "dust"];
         airPollutants.forEach(function (p) {
             if (p !== "carbon_monoxide") vars.push("european_aqi_" + p);   // not in the European index
             vars.push("us_aqi_" + p);
         });
-        // the pollen, with the European index that tells the hours without data (_airParse)
-        var pollen = ["european_aqi"].concat(pollenTypes.map(function (t) { return t + "_pollen"; }));
         var gen = ++_airGen;
         var url = function (hourly, global) {
             return "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -864,30 +855,20 @@ PlasmoidItem {
                  + "&timezone=" + encodeURIComponent(tz)
                  + (global ? "&domains=cams_global" : "");
         };
-        var fromGlobal = function (model) {
-            root._airGet(url(vars, true), gen, function (d) {
-                var g = root._airParse(d);
-                if (g) root._airSet(g.air, model, key);
-            });
-        };
-        if (airSource === "global") {
-            fromGlobal("global");
-            _airGet(url(pollen, false), gen, function (d) {
-                var p = root._airParse(d);
-                if (p) root.pollenByDay = p.pollen;
-            });
-            return;
-        }
-        _airGet(url(vars.concat(pollen.slice(1)), false), gen, function (d) {
+        var pollen = pollenTypes.map(function (t) { return t + "_pollen"; });
+        _airGet(url(vars.concat(pollen), false), gen, function (d) {
             var r = root._airParse(d);
             if (!r) return;
             root.pollenByDay = r.pollen;
-            root._airSet(r.air, "", key);
+            root._airSet(r.air, key);
             // CAMS Europe without data for some hours: the whole index from CAMS global
             // instead, not only those hours' — the US index, a day's mean for the
             // particles, reads low for a day after them too. Meanwhile, and if that
             // fails, CAMS Europe's shows, with no data for those hours.
-            if (r.empty) fromGlobal("fallback");
+            if (r.empty) root._airGet(url(vars, true), gen, function (g) {
+                var rg = root._airParse(g);
+                if (rg) root._airSet(rg.air, key);
+            });
         });
     }
     // GET an air quality answer and hand its JSON to `done`, unless a later fetchAir
@@ -907,9 +888,8 @@ PlasmoidItem {
         xhr.open("GET", url);
         xhr.send();
     }
-    function _airSet(air, model, key) {
+    function _airSet(air, key) {
         airByHour = air;
-        airModel = model;
         _airKey = key;
         _airFetched = Date.now();
     }
@@ -921,6 +901,10 @@ PlasmoidItem {
     // near zero but where traffic's nitrogen oxides eat it, and then those and the
     // particles do. Those hours, their pollen too, are left out as no data ("—"),
     // not shown as "0 (Good)".
+    // An hour without any pollen value is CAMS global's (`global`): pollen is CAMS
+    // Europe's alone, and Open-Meteo's combined answer has it for the hours CAMS Europe
+    // covers (0 out of season, not empty) and for no others, so this costs no request
+    // of its own. CAMS global's own answer, asked without pollen, is all global.
     function _airParse(d) {
         var h = d && d.hourly;
         if (!h || !h.time) return null;
@@ -932,7 +916,8 @@ PlasmoidItem {
         for (i = 0; i < h.time.length; ++i) {
             var day = sums[h.time[i].substring(0, 10)] || (sums[h.time[i].substring(0, 10)] = {});
             if (h.european_aqi && h.european_aqi[i] === 0) { ++empty; continue; }
-            var e = { eu: at("european_aqi", i), us: at("us_aqi", i), dust: at("dust", i), euBy: {}, usBy: {} };
+            var e = { eu: at("european_aqi", i), us: at("us_aqi", i), dust: at("dust", i), euBy: {}, usBy: {},
+                      global: true };
             airPollutants.forEach(function (p) {
                 e.euBy[p] = at("european_aqi_" + p, i);
                 e.usBy[p] = at("us_aqi_" + p, i);
@@ -941,6 +926,7 @@ PlasmoidItem {
             pollenTypes.forEach(function (t) {
                 var v = at(t + "_pollen", i);
                 if (isNaN(v)) return;
+                e.global = false;
                 var a = day[t] || (day[t] = { sum: 0, n: 0 });
                 a.sum += v;
                 a.n++;
@@ -1061,12 +1047,10 @@ PlasmoidItem {
                   + i18nc("dust concentration in micrograms per cubic metre", "%1 µg/m³", "" + Math.round(a.dust))
                   + "</td><td>&nbsp;&nbsp;" + _tint(dLvls[db], dCols[db], true) + "</td></tr>";
         }
-        // the credit, and on a line of its own CAMS global when the index is its (airModel)
-        var model = airModel === "fallback" ? i18n("(CAMS global, as CAMS Europe has no data)")
-                  : airModel === "global"   ? i18n("(CAMS global)") : "";
+        // the credit, and on a line of its own CAMS global when the hour is its
         return "<b>" + head + "</b><table cellspacing=\"0\" cellpadding=\"1\">" + rows + "</table>"
              + "<small>" + i18n("Copernicus Atmosphere Monitoring Service, via Open-Meteo")
-             + (model ? "<br>" + model : "") + "</small>";
+             + (a.global ? "<br>" + i18n("(CAMS global)") : "") + "</small>";
     }
 
     // Pollen: each type's level on the day of an hour, from its mean over the day, in

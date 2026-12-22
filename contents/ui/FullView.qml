@@ -771,12 +771,19 @@ Item {
                             width: dayTabsBox.tabWidth
                             height: dayCol.implicitHeight + Kirigami.Units.largeSpacing * 2
                             radius: 8
-                            readonly property bool selected: index === full.selectedDay
-                            // selection is drawn by the sliding highlight; tabs only
-                            // paint their hover state
+                            // Permanent card background matching the hourly cards below:
+                            // same 6% fill and hairline border. The sliding highlight
+                            // (0.10) still shows through on the selected tab.
                             color: tabHover.hovered ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
-                                          Kirigami.Theme.textColor.b, 0.06) : "transparent"
+                                          Kirigami.Theme.textColor.b, 0.10)
+                                                    : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                                          Kirigami.Theme.textColor.b, 0.06)
+                            border.width: 1
+                            border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g,
+                                          Kirigami.Theme.textColor.b, tabHover.hovered ? 0.24 : 0.11)
                             Behavior on color { ColorAnimation { duration: 200 } }
+                            Behavior on border.color { ColorAnimation { duration: 200 } }
+                            readonly property bool selected: index === full.selectedDay
 
                             HoverHandler { id: tabHover }
                             TapHandler {

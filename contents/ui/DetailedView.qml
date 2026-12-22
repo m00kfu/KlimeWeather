@@ -318,12 +318,12 @@ Item {
     }
     // At least as wide as its rows ask for: the popup opens at this width before one
     // is saved, and on the desktop it is the box's natural size and its minimum.
-    implicitWidth:  Math.max(Kirigami.Units.gridUnit * 34, content.implicitWidth + pad * 2,
+    implicitWidth:  Math.max(Kirigami.Units.gridUnit * 23, content.implicitWidth + pad * 2,
                              Math.ceil(rowsWidth) + pad * 2)
     implicitHeight: content.implicitHeight + pad + Math.round(pad * 1.0)
     // the other layouts' minimum, so they all squeeze to the same width; and all of its
     // height, as nothing in it scrolls (the wheel moves the hour)
-    Layout.minimumWidth: Kirigami.Units.gridUnit * 32 + pad * 2
+    Layout.minimumWidth: Kirigami.Units.gridUnit * 21 + pad * 2
     Layout.minimumHeight: implicitHeight
 
     ColumnLayout {

@@ -68,12 +68,14 @@ Item {
     // to the base width before the strip has a width. ponytail: targets hour cards;
     // a day-break divider in view leaves a small remainder, but the common
     // resting view (today, no midnight in frame) fills cleanly.
-    readonly property int hourCardBaseW: Math.round(Kirigami.Units.gridUnit * 5.9)
-    readonly property int hourCardCount: {
-        var avail = hourlyFlick.width;
-        if (avail <= 0) return 1;
-        return Math.max(1, Math.round(avail / (hourCardBaseW + hourGapBase)));
-    }
+    // Matched to the daily tabs above: the same card width and pitch, so the
+    // hourly grid lines up with the day tabs. Falls back to the old base while
+    // the tabs have not measured yet.
+    readonly property int hourCardBaseW: dayTabsBox.tabWidth > 0 ? dayTabsBox.tabWidth
+                                             : Math.round(Kirigami.Units.gridUnit * 5.9)
+    // Exactly 5 cards per row, as requested; the card width flexes to fill
+    // the strip (see hourCardW), so 5 always fit exactly.
+    readonly property int hourCardCount: 5
     readonly property int hourCardW: {
         var avail = hourlyFlick.width;
         if (avail <= 0) return hourCardBaseW;
@@ -116,7 +118,10 @@ Item {
     // unchanged — it just centres in a wider box, which is where the extra width
     // goes (the "responsive margins" around it).
     readonly property int dayBreakW: hourCardW
-    readonly property int hourGapBase: Kirigami.Units.smallSpacing * 2
+    // Same pitch as the daily tabs (card width + their spacing), so the hourly
+    // card count and alignment match the day tabs above.
+    readonly property int hourGapBase: dayTabsBox.tabWidth > 0 ? dayTabsBox.spacing
+                                                               : Kirigami.Units.smallSpacing * 2
     // The gap absorbs the leftover, so the grid fills the viewport EXACTLY.
     // hourCardW has to be a whole number of pixels, and flooring it leaves a few px
     // of slack — enough for a sliver of the NEXT card to show past the right edge
@@ -260,7 +265,7 @@ Item {
 
     implicitWidth:  content.implicitWidth  + pad * 2
     implicitHeight: content.implicitHeight + pad + Math.round(pad * 0.4)
-    Layout.minimumWidth: Kirigami.Units.gridUnit * 32 + pad * 2
+    Layout.minimumWidth: Kirigami.Units.gridUnit * 21 + pad * 2
     // all of its height, as nothing in it scrolls up or down: a saved popup height
     // under it (a header that has grown since) cut the hourly cards off at the bottom
     Layout.minimumHeight: implicitHeight
@@ -610,7 +615,7 @@ Item {
             // doesn't change as they move), and the room a tab needs for them: a
             // little air on either side, so neighbours never touch.
             property real tabContentWidth: 0
-            readonly property real tabMinWidth: tabContentWidth + Kirigami.Units.largeSpacing
+            readonly property real tabMinWidth: tabContentWidth + Kirigami.Units.smallSpacing * 2
             function _fitIn(w) { return Math.floor((w + spacing) / (tabMinWidth + spacing)); }
             // Whether days are left out. The arrows then get room at both sides, even
             // where none is shown, so how many tabs fit doesn't change as they move.
@@ -619,7 +624,10 @@ Item {
             // how many tabs fit, how wide each is (whole pixels, so their text stays
             // sharp), from one tab's start to the next one's, and the pixels left
             // over, split between the two ends
-            readonly property int tabsFit: overflow ? Math.max(1, _fitIn(width - 2 * arrowRoom)) : dayTabsRep.count
+            // Five per row, as with the hourly cards below: when more days exist than
+            // fit a row, page through them five at a time with the side arrows.
+            readonly property int tabsFit: dayTabsRep.count >= 5 ? 5
+                                         : overflow ? Math.max(1, _fitIn(width - 2 * arrowRoom)) : dayTabsRep.count
             readonly property int tabWidth: tabsFit > 0 ? Math.floor((tabsViewport.width - (tabsFit - 1) * spacing) / tabsFit) : 0
             readonly property int pitch: tabWidth + spacing
             readonly property int inset: tabsFit > 0 ? Math.floor((tabsViewport.width - tabsFit * pitch + spacing) / 2) : 0

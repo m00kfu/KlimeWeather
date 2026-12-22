@@ -1878,10 +1878,10 @@ Item {
         }
     }
 
-    implicitWidth:  Math.max(Kirigami.Units.gridUnit * 34, content.implicitWidth + pad * 2)
+    implicitWidth:  Math.max(Kirigami.Units.gridUnit * 23, content.implicitWidth + pad * 2)
     implicitHeight: content.implicitHeight + pad + Math.round(pad * 1.0)
     // the card layout's minimum (FullView), so both layouts squeeze to the same width
-    Layout.minimumWidth: Kirigami.Units.gridUnit * 32 + pad * 2
+    Layout.minimumWidth: Kirigami.Units.gridUnit * 21 + pad * 2
     // and all of its height, as in the other layouts: nothing in it scrolls up or down.
     // It holds still while the pills move (see plotH), so a drag never sees it change.
     Layout.minimumHeight: implicitHeight

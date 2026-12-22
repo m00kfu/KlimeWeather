@@ -294,7 +294,7 @@ PlasmoidItem {
             var padW = (box.leftPadding || 0) + (box.rightPadding || 0);
             var padH = (box.topPadding || 0) + (box.bottomPadding || 0);
             box.width = Math.max(box.width, box.Layout.minimumWidth,
-                                 Kirigami.Units.gridUnit * 32 + padW);
+                                 Kirigami.Units.gridUnit * 21 + padW);
             box.height = Math.max(box.height, box.Layout.minimumHeight,
                                   Kirigami.Units.gridUnit * 20 + padH);
             box.layout.positionItem(box);
@@ -4747,7 +4747,7 @@ PlasmoidItem {
             _dragW = w;
         }
         implicitWidth:  _dragW > 0 ? _dragW
-                      : (savedW > 0 ? savedW : (view ? view.implicitWidth : Kirigami.Units.gridUnit * 32))
+                      : (savedW > 0 ? savedW : (view ? view.implicitWidth : Kirigami.Units.gridUnit * 21))
         implicitHeight: view ? view.implicitHeight : Kirigami.Units.gridUnit * 20
         // On the panel the popup keeps its own sizing. On the DESKTOP a widget has ONE
         // stored geometry that Plasma only ever grows (never shrinks). We pin the
@@ -4760,7 +4760,7 @@ PlasmoidItem {
         // Forecast view's content alone asks for less width than its header needs, and
         // a desktop box squeezed to that ran the layout buttons into the header.
         readonly property real _deskW: view ? Math.max(view.implicitWidth, view.Layout.minimumWidth)
-                                            : Kirigami.Units.gridUnit * 32
+                                            : Kirigami.Units.gridUnit * 21
         readonly property real _deskH: view ? Math.max(view.implicitHeight, view.Layout.minimumHeight)
                                             : Kirigami.Units.gridUnit * 20
         // Not during a switch (_sizedLayout): Plasma grows the popup to a new minimum at

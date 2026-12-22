@@ -1379,19 +1379,6 @@ Item {
                                                 text: tinted ? weatherRoot.hourlyValueTinted(hMetricRow.effId, hMetricRow.m, hMetricRow.val)
                                                              : hMetricRow.val
                                             }
-                                            Kirigami.Icon {   // wind direction (wind / wind+gust metrics)
-                                                visible: hMetricRow.val.length > 0 && (hMetricRow.effId === "wind" || hMetricRow.effId === "windGust") && hMetricRow.m && !isNaN(hMetricRow.m.windDir)
-                                                source: Qt.resolvedUrl("../icons/wind-direction.svg")
-                                                isMask: true
-                                                color: Kirigami.Theme.textColor
-                                                roundToIconSize: false
-                                                rotation: (weatherRoot && hMetricRow.m) ? weatherRoot.windArrowRotation(hMetricRow.m.windDir) : 0
-                                                // a little air after the reading it belongs to;
-                                                // narrowed with the label so wind fits seven-up
-                                                Layout.leftMargin: 1
-                                                Layout.preferredWidth: Math.min(14, weatherRoot ? weatherRoot.windArrowSize : 21)
-                                                Layout.preferredHeight: Layout.preferredWidth
-                                            }
                                         }
                                     }
                                 }

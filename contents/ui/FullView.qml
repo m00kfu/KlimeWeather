@@ -1368,7 +1368,10 @@ Item {
                                             }
                                             Label {
                                                 readonly property bool tinted: !!weatherRoot && weatherRoot.hourlyValuesColored
-                                                font.pixelSize: weatherRoot ? weatherRoot.hourlyCardFontSize : 11
+                                                // A step smaller than the card font: seven
+                                                // cards a row leave ~55px, and "10.6 mph"
+                                                // plus its arrow has to fit inside.
+                                                font.pixelSize: Math.max(8, (weatherRoot ? weatherRoot.hourlyCardFontSize : 11) - 2)
                                                 opacity: 0.9
                                                 // in its weather colour with Appearance → Daily forecast →
                                                 // Hourly cards → Use weather-specific color, else the text colour
@@ -1383,9 +1386,10 @@ Item {
                                                 color: Kirigami.Theme.textColor
                                                 roundToIconSize: false
                                                 rotation: (weatherRoot && hMetricRow.m) ? weatherRoot.windArrowRotation(hMetricRow.m.windDir) : 0
-                                                // a little air after the reading it belongs to
-                                                Layout.leftMargin: Kirigami.Units.smallSpacing
-                                                Layout.preferredWidth: weatherRoot ? weatherRoot.windArrowSize : 21
+                                                // a little air after the reading it belongs to;
+                                                // narrowed with the label so wind fits seven-up
+                                                Layout.leftMargin: 1
+                                                Layout.preferredWidth: Math.min(14, weatherRoot ? weatherRoot.windArrowSize : 21)
                                                 Layout.preferredHeight: Layout.preferredWidth
                                             }
                                         }

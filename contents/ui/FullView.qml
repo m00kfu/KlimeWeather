@@ -1278,7 +1278,9 @@ Item {
 
                                 ColumnLayout {
                                     anchors.centerIn: parent
-                                    spacing: Kirigami.Units.smallSpacing * 2
+                                    // Same row spacing as the daily tabs above, so the
+                                    // card doesn't carry dead air between its rows.
+                                    spacing: Kirigami.Units.smallSpacing
                                     Label {
                                         Layout.alignment: Qt.AlignHCenter
                                         font.pixelSize: Math.round((weatherRoot ? weatherRoot.hourlyCardFontSize : 11) * 1.1)

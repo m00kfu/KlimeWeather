@@ -54,7 +54,7 @@ Item {
     }
 
     // Uniform padding around the whole popup
-    readonly property int pad: Math.round(Kirigami.Units.gridUnit * 0.85)
+    readonly property int pad: Math.round(Kirigami.Units.gridUnit * 0.6)
 
     // Top of the header row, in view coordinates (the content's top margin plus the
     // header's own lift). The header content is positioned from the shared geometry in
@@ -529,7 +529,7 @@ Item {
         // the air under the header, and the wider gap between the tabs and the strip,
         // whichever comes first
         readonly property int underHeader: Kirigami.Units.smallSpacing + toolbar.contentGap
-        readonly property int betweenRows: Math.round(Kirigami.Units.largeSpacing * 1.6)
+        readonly property int betweenRows: Kirigami.Units.smallSpacing * 2
 
         // ── Header ────────────────────────────────────────────────────────
         // Placed from the shared header geometry in WeatherToolbar (view coordinates,

@@ -579,7 +579,7 @@ PlasmoidItem {
         : temperatureUnitSetting
     // Days the forecast shows, today included, in every layout (General → Forecast
     // days): 1 to 10.
-    readonly property int    forecastDays: Math.max(1, Math.min(10, Plasmoid.configuration.forecastDays || 5))
+    readonly property int    forecastDays: Math.max(1, Math.min(10, Plasmoid.configuration.forecastDays || 7))
     // Days to ask the provider for: the days shown and the one after (the graph's last
     // day closes on its first hour, see grid.js), and at least a week and a day, as
     // before the days went past a week. A new count is a new request.

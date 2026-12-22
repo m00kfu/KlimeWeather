@@ -75,7 +75,8 @@ Item {
                                              : Math.round(Kirigami.Units.gridUnit * 5.9)
     // Exactly 5 cards per row, as requested; the card width flexes to fill
     // the strip (see hourCardW), so 5 always fit exactly.
-    readonly property int hourCardCount: 5
+    // Seven a row, like the stock weather widget's 7-day grid.
+    readonly property int hourCardCount: 7
     readonly property int hourCardW: {
         var avail = hourlyFlick.width;
         if (avail <= 0) return hourCardBaseW;
@@ -637,7 +638,7 @@ Item {
             // over, split between the two ends
             // Five per row, as with the hourly cards below: when more days exist than
             // fit a row, page through them five at a time with the side arrows.
-            readonly property int tabsFit: dayTabsRep.count >= 5 ? 5
+            readonly property int tabsFit: dayTabsRep.count >= 7 ? 7
                                          : overflow ? Math.max(1, _fitIn(width - 2 * arrowRoom)) : dayTabsRep.count
             readonly property int tabWidth: tabsFit > 0 ? Math.floor((tabsViewport.width - (tabsFit - 1) * spacing) / tabsFit) : 0
             readonly property int pitch: tabWidth + spacing

@@ -115,7 +115,7 @@
     <!-- Days the forecast shows, today included, in every layout (General →
          Forecast days): 1 to 10, the graph at least 3. -->
     <entry name="forecastDays" type="Int">
-      <default>5</default>
+      <default>7</default>
     </entry>
     <!-- Graph zoom: 0 = 12 hours, 1 = 24 hours, 2 = 48 hours, 3 = daily overview. -->
     <entry name="graphZoom" type="Int">

@@ -106,8 +106,17 @@ Item {
         return w > 0 && hourlyFlick.width > 0 ? w - (width - hourlyFlick.width) : 0;
     }
 
-    readonly property int hourCardH: (weatherRoot ? weatherRoot.hourlyIconSize : 32)
-                                     + Math.round(Kirigami.Units.gridUnit * 8)
+    // Height hugs the card content: the card column's own height plus a
+    // largeSpacing of padding top and bottom. The old formula
+    // (iconSize + gridUnit*8) guessed and left dead air above and below the
+    // cluster. The column lives inside the delegate's component scope, so the
+    // delegate reports its height up (hourColH) and this falls back to the old
+    // formula until the first card is built.
+    property int hourColH: 0
+    readonly property int hourCardH: hourColH > 0
+                                     ? hourColH + Math.round(Kirigami.Units.largeSpacing * 2)
+                                     : (weatherRoot ? weatherRoot.hourlyIconSize : 32)
+                                       + Math.round(Kirigami.Units.gridUnit * 8)
     // A day-break marker takes a WHOLE card slot, not a narrow one. hourCardW is
     // sized so a whole number of cards exactly fills the strip, which keeps the
     // right edge flush — but only while every element in the row is one card wide.
@@ -1279,7 +1288,12 @@ Item {
                                 }
 
                                 ColumnLayout {
+                                    id: hourCol
                                     anchors.centerIn: parent
+                                    // Report the content height up so the card (and the
+                                    // strip) can hug it instead of guessing.
+                                    onImplicitHeightChanged: if (implicitHeight > 0) full.hourColH = implicitHeight
+                                    Component.onCompleted: if (implicitHeight > 0) full.hourColH = implicitHeight
                                     // Same row spacing as the daily tabs above, so the
                                     // card doesn't carry dead air between its rows.
                                     spacing: Kirigami.Units.smallSpacing

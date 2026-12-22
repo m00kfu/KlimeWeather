@@ -918,8 +918,8 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: full.hourCardH + Kirigami.Units.smallSpacing * 2
             Layout.topMargin: content.cardsFirst ? content.underHeader : content.betweenRows
-            Layout.leftMargin: Kirigami.Units.largeSpacing                     // inset from the day tabs
-            Layout.rightMargin: Kirigami.Units.largeSpacing
+            // No side insets: the hourly grid shares the day tabs' full width so
+            // the five cards per row line up with the five tabs above.
             contentWidth: hourlyRow.width
             contentHeight: height
             flickableDirection: Flickable.HorizontalFlick

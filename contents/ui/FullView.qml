@@ -830,8 +830,12 @@ Item {
                                     // "↑ high  ↓ low", high in orange and low in blue — or both in
                                     // the theme's text colour (Appearance → Daily forecast → Daily
                                     // tabs → Use colored H/L)
+                                    // Two lines (high over low) instead of one wide
+                                    // line: five tabs a row leave each only ~70px, and
+                                    // "↑ 50°  ↓ 32°" on one line runs into the next tab.
                                     text: weatherRoot
                                         ? "<b>" + weatherRoot._hiLoText(dayTab.modelData.hi, dayTab.modelData.lo, weatherRoot.dailyHiLoColored)
+                                            .replace(/&#160;/g, "").replace("↓", "<br>↓")
                                           + "</b>" : ""
                                 }
                             }

@@ -115,7 +115,7 @@ Item {
     // formula until the first card is built.
     property int hourColH: 0
     readonly property int hourCardH: hourColH > 0
-                                     ? hourColH + Math.round(Kirigami.Units.largeSpacing * 2)
+                                     ? hourColH + Math.round(Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing)
                                      : (weatherRoot ? weatherRoot.hourlyIconSize : 32)
                                        + Math.round(Kirigami.Units.gridUnit * 8)
     // A day-break marker takes a WHOLE card slot, not a narrow one. hourCardW is
@@ -158,7 +158,7 @@ Item {
     // headroom left visible dead air around the readout rows.
     readonly property int hourMetricRowH: Math.max(
         Kirigami.Units.iconSizes.small,
-        Math.round((weatherRoot ? weatherRoot.hourlyCardFontSize : 11) * 1.6)
+        Math.round((weatherRoot ? weatherRoot.hourlyCardFontSize : 11) * 1.4)
             + 2)
 
     // ── "Corner split" precip gradient for hourly cards (precip-corner-split.js) ──
@@ -781,7 +781,7 @@ Item {
                                                            && index < dayTabsBox.shownFirst + dayTabsBox.tabsFit
 
                             width: dayTabsBox.tabWidth
-                            height: dayCol.implicitHeight + Kirigami.Units.largeSpacing * 2
+                            height: dayCol.implicitHeight + Math.round(Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing)
                             radius: 8
                             // Permanent card background matching the hourly cards below:
                             // same 6% fill and hairline border. The sliding highlight

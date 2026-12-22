@@ -142,12 +142,14 @@ Item {
     // snow on a dry hour), so the centered time/icon/temp cluster sits at the
     // same Y on every card instead of drifting between 1- and 2-readout hours.
     // Must clear the TALLEST content — the wind glyph at 1.6× the readout font.
-    // Its line box runs taller than its em, so + smallSpacing of headroom keeps
+    // Its line box runs taller than its em, so a couple of px of headroom keeps
     // it fully inside the row (else it overflows downward and crowds line 2).
+    // The reservation was font*1.6 + smallSpacing; the full smallSpacing of
+    // headroom left visible dead air around the readout rows.
     readonly property int hourMetricRowH: Math.max(
         Kirigami.Units.iconSizes.small,
         Math.round((weatherRoot ? weatherRoot.hourlyCardFontSize : 11) * 1.6)
-            + Kirigami.Units.smallSpacing)
+            + 2)
 
     // ── "Corner split" precip gradient for hourly cards (precip-corner-split.js) ──
     // Rain blooms from the BOTTOM-LEFT corner in blue; snow blooms from the
@@ -1328,11 +1330,10 @@ Item {
                                             readonly property string effId: ro.id
                                             readonly property string val: ro.val
                                             Layout.alignment: Qt.AlignHCenter
-                                            // Put the extra gap BELOW line 1 (above line 2) rather
-                                            // than above line 1: nudges the first readout up toward
-                                            // the temp and widens the gap to the second readout. Total
-                                            // column height is unchanged, so the centered cluster holds.
-                                            Layout.topMargin: index === 0 ? 0 : Kirigami.Units.smallSpacing
+                                            // No extra gap above the second readout: the
+                                            // daily tabs above separate their rows with plain
+                                            // smallSpacing, so the card rows match.
+                                            Layout.topMargin: 0
                                             // Always reserve the row's height (even when this hour has
                                             // no value for the metric) so the centered cluster above
                                             // doesn't shift; the contents simply hide when val is empty.

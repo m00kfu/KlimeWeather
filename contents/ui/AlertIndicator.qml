@@ -153,14 +153,25 @@ Item {
             readonly property int margin: 6
             readonly property int pad: 6
             readonly property int gap: 3
-            // the window's size, and its top left here (set by place(); no clip between
-            // the view and the window): the room the ToolTip was kept in
-            readonly property real windowWidth: indicator.Window.width > 0 ? indicator.Window.width : Kirigami.Units.gridUnit * 40
-            readonly property real windowHeight: indicator.Window.height > 0 ? indicator.Window.height : Kirigami.Units.gridUnit * 40
+            // The bounds the tooltip must stay inside: the view the loader is drawn
+            // in — the popup's surface clips the tooltip at the widget's edge, and a
+            // desktop widget's window is the whole screen, so clamping to the window
+            // alone let a tooltip centred on the alert mark run off the widget's left
+            // edge, where the surface cut it off. With no toolbar (the loader parented
+            // to the mark itself), the window is the only bound.
+            readonly property Item host: indicator.toolbar && indicator.toolbar.parent
+                                         ? indicator.toolbar.parent : null
+            readonly property real boundsWidth: host ? host.width
+                : (indicator.Window.width > 0 ? indicator.Window.width : Kirigami.Units.gridUnit * 40)
+            readonly property real boundsHeight: host ? host.height
+                : (indicator.Window.height > 0 ? indicator.Window.height : Kirigami.Units.gridUnit * 40)
             property point windowOrigin: Qt.point(0, 0)
-            // the room that leaves the text, across the window and under the mark
-            readonly property real roomWidth: windowWidth - (margin + pad) * 2
-            readonly property real roomHeight: windowOrigin.y + windowHeight - y - margin - pad * 2
+            // the room that leaves the text, across the host and under the mark
+            readonly property real roomWidth: boundsWidth - (margin + pad) * 2
+            // under the mark to the host's bottom edge (in the loader's own
+            // coordinates; the window's bottom when there is no host)
+            readonly property real roomHeight: (host ? 0 : windowOrigin.y) + boundsHeight
+                                               - y - margin - pad * 2
             // its colours: the tooltip's, or the complementary ones on a complementary view
             Kirigami.Theme.colorSet: indicator.Kirigami.Theme.colorSet === Kirigami.Theme.Complementary
                                      ? Kirigami.Theme.Complementary : Kirigami.Theme.Tooltip
@@ -171,12 +182,14 @@ Item {
             height: Math.ceil(content.height) + pad * 2
 
             // Under the mark, 3 px from it, centred on it but kept 6 px inside the
-            // window, where Qt put the ToolTip when it flipped it below.
+            // host (the view), where the surface clips — Qt kept the ToolTip inside
+            // the window, which for a desktop widget is far wider than the widget.
             function place() {
                 windowOrigin = tipLoader.mapFromItem(null, 0, 0);
                 var p = indicator.mapToItem(tipLoader, 0, 0);
                 var cx = Math.round(p.x + (indicator.width - width) / 2);
-                x = Math.max(windowOrigin.x + margin, Math.min(windowOrigin.x + windowWidth - margin - width, cx));
+                var lo = margin, hi = boundsWidth - margin - width;
+                x = hi < lo ? 0 : Math.max(lo, Math.min(hi, cx));
                 y = Math.round(p.y + indicator.height + gap);
             }
             onVisibleChanged: if (visible) place()

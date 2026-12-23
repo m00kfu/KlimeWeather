@@ -1,10 +1,15 @@
 /*
  * Severe-weather alert indicator — a severity-coloured warning mark (its own SVG,
- * contents/icons/alert.svg) shown left of the location in the header when the alert
- * feed has an active alert, as large as the toolbar's icons (Appearance → Common →
- * Toolbar icon size). Hover shows the full alert headline + description: its text
- * selectable (and copied as it is selected, for a middle-click paste), its web
- * addresses links that open in the browser.
+ * contents/icons/alert.svg) shown beside the location in the header when the alert
+ * feed has an active alert. In plain mode it is the mark alone, as large as the
+ * toolbar's icons (Appearance → Common → Toolbar icon size). In badge mode
+ * (`badge: true`, the card layout's header — FullView) it becomes a chip like the
+ * reference header shows: a fully-rounded plate tinted with the severity colour,
+ * carrying the warning glyph and the word "Alert" in that same colour.
+ *
+ * Hover shows the full alert headline + description: its text selectable (and
+ * copied as it is selected, for a middle-click paste), its web addresses links that
+ * open in the browser.
  *
  * That tooltip is an item drawn in the view's WeatherToolbar, placed under the mark,
  * not a QQC2 ToolTip: those rely on Qt flipping them below a control in the popup's
@@ -22,7 +27,7 @@ import QtQuick.Controls
 import QtQuick.Window
 import org.kde.kirigami as Kirigami
 
-Kirigami.Icon {
+Item {
     id: indicator
 
     property var weatherRoot
@@ -31,20 +36,66 @@ Kirigami.Icon {
     readonly property var alert: weatherRoot ? weatherRoot.topAlert : null
     // the toolbar glyphs' size
     property int size: weatherRoot ? weatherRoot.toolbarIconSize : 24
+    // Badge mode: the severity-tinted chip with the glyph and an "Alert" label
+    // (the card layout's header). Off: the bare severity-coloured mark.
+    property bool badge: false
 
     visible: weatherRoot && weatherRoot.showAlerts && alert !== null
-    source: Qt.resolvedUrl("../icons/alert.svg")
-    isMask: true
-    // Optional override of the severity colour for the mark itself: inside a
-    // severity-coloured badge (the card layout's header) the mark needs contrast
-    // against the chip, not the chip's own colour.
-    property bool tinted: false
-    property color tintColor: "#212121"
-    color: tinted ? tintColor
-                  : (alert ? weatherRoot.alertColor(alert.severity) : "transparent")
-    roundToIconSize: false   // the exact toolbar size, not snapped to 16/22/32
-    implicitWidth: size
-    implicitHeight: size
+    // The severity colour: the mark's own in plain mode; the chip's tint, glyph and
+    // label colour in badge mode.
+    readonly property color severityColor: (weatherRoot && alert) ? weatherRoot.alertColor(alert.severity)
+                                                                  : "transparent"
+
+    // The chip's geometry: the label a step under the location text (the reference's
+    // "Alert" is smaller than "Saginaw"), the glyph the label's height, fully-rounded
+    // ends with room around them.
+    readonly property int badgeFontPx: Math.round((weatherRoot ? weatherRoot.locationFontSize : 26) * 0.7)
+    readonly property int badgeGlyphPx: Math.round(badgeFontPx * 1.2)
+    readonly property int badgePadH: Kirigami.Units.largeSpacing
+    readonly property int badgePadV: Kirigami.Units.smallSpacing
+
+    implicitWidth: badge ? Math.ceil(badgeRow.implicitWidth) + badgePadH * 2 : size
+    implicitHeight: badge ? badgeRow.implicitHeight + badgePadV * 2 : size
+
+    // Plain mode: the mark alone, the exact toolbar size, not snapped to 16/22/32.
+    Kirigami.Icon {
+        visible: !indicator.badge
+        anchors.fill: parent
+        source: Qt.resolvedUrl("../icons/alert.svg")
+        isMask: true
+        color: indicator.severityColor
+        roundToIconSize: false
+    }
+
+    // Badge mode: the chip's plate, and the glyph + label row centred on it.
+    Rectangle {
+        visible: indicator.badge
+        anchors.fill: parent
+        radius: height / 2
+        color: Qt.rgba(indicator.severityColor.r, indicator.severityColor.g,
+                       indicator.severityColor.b, 0.18)
+    }
+
+    Row {
+        id: badgeRow
+        visible: indicator.badge
+        anchors.centerIn: parent
+        spacing: Kirigami.Units.smallSpacing
+        Kirigami.Icon {
+            source: Qt.resolvedUrl("../icons/alert.svg")
+            isMask: true
+            color: indicator.severityColor
+            width: indicator.badgeGlyphPx
+            height: width
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Label {
+            anchors.verticalCenter: parent.verticalCenter
+            text: i18nc("the alert badge in the Forecast header", "Alert")
+            color: indicator.severityColor
+            font.pixelSize: indicator.badgeFontPx
+        }
+    }
 
     HoverHandler { id: hov }
 

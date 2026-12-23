@@ -2569,6 +2569,11 @@ msgstr "%1, до %2"
 msgid "Weather alert"
 msgstr "Погодне попередження"
 
+#: contents/ui/AlertIndicator.qml:94
+msgctxt "the alert badge in the Forecast header"
+msgid "Alert"
+msgstr "Попередження"
+
 #: contents/ui/main.qml:3398
 msgid "Show"
 msgstr "Показати"

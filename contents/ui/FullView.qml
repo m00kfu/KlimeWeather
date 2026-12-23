@@ -548,7 +548,7 @@ Item {
             Layout.topMargin: full.headerY - content.anchors.topMargin
             spacing: 0
 
-            // Line 1: location (pin included) and the alert mark at the left, the
+            // Line 1: location (pin included) and the alert badge at the left, the
             // source button ending a gap before the top-right buttons.
             Item {
                 id: locationRow
@@ -573,6 +573,8 @@ Item {
                     id: alertMark
                     weatherRoot: full.weatherRoot
                     toolbar: toolbar
+                    // the chip from the reference header: tinted plate, glyph, "Alert"
+                    badge: true
                     width: implicitWidth
                     height: implicitHeight
                     x: locationButton.x + locationButton.width + Kirigami.Units.smallSpacing

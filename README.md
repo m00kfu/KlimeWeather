@@ -8,6 +8,17 @@ This is a fork of [Bare Weather](https://github.com/bvlthvzvr/BareWeather), pres
 
 <img alt="klime-weather-1" src="https://pkucaj.com/github/img/klime-weather-1.png" />
 
+## Changes in this fork
+
+The Forecast layout gets a cleaner, denser treatment — a two-line header and tighter hourly cards:
+
+<img alt="KlimeWeather Forecast layout" src="docs/forecast-window.png" width="520" />
+
+- **Two-line header** — the first line carries the location and the severe-weather alert, with the forecast source on the right; the second line holds the condition hero next to the Forecast / Graph / Details switcher, so the header stays compact instead of stacking.
+- **Alert badge** — a severe-weather alert shows as a severity-tinted chip (amber for minor, red for severe) with a warning glyph and the word “Alert” beside the location; hovering it shows the full advisory text, kept inside the widget.
+- **Denser hourly cards** — seven per row, sharing the daily tab’s background, with high/low temperatures on two lines and tighter margins; weather icons stay large without the cards growing.
+- **Tighter spacing** — reduced padding around the Forecast view and smaller gaps between the header and card rows.
+
 ## Features
 
 ### Multiple weather sources

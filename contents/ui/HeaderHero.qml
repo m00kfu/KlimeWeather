@@ -276,7 +276,7 @@ RowLayout {
                     spacing: 0
                     ElementReading {
                         weatherRoot: heroRow.weatherRoot
-                        parts: [metricRow.parts[0]]
+                        parts: metricRow.parts.length >= 1 ? [metricRow.parts[0]] : []
                         fontPx: weatherRoot ? weatherRoot.headerInfoFontSize : 14
                         fontWeight: weatherRoot ? weatherRoot.headerInfoFontWeight : Font.DemiBold
                         coloredIcons: weatherRoot ? weatherRoot.readingIconsColored : false
@@ -284,7 +284,7 @@ RowLayout {
                     }
                     ElementReading {
                         weatherRoot: heroRow.weatherRoot
-                        parts: [metricRow.parts[1]]
+                        parts: metricRow.parts.length >= 2 ? [metricRow.parts[1]] : []
                         fontPx: weatherRoot ? weatherRoot.headerInfoFontSize : 14
                         fontWeight: weatherRoot ? weatherRoot.headerInfoFontWeight : Font.DemiBold
                         coloredIcons: weatherRoot ? weatherRoot.readingIconsColored : false

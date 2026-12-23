@@ -35,7 +35,13 @@ Kirigami.Icon {
     visible: weatherRoot && weatherRoot.showAlerts && alert !== null
     source: Qt.resolvedUrl("../icons/alert.svg")
     isMask: true
-    color: alert ? weatherRoot.alertColor(alert.severity) : "transparent"
+    // Optional override of the severity colour for the mark itself: inside a
+    // severity-coloured badge (the card layout's header) the mark needs contrast
+    // against the chip, not the chip's own colour.
+    property bool tinted: false
+    property color tintColor: "#212121"
+    color: tinted ? tintColor
+                  : (alert ? weatherRoot.alertColor(alert.severity) : "transparent")
     roundToIconSize: false   // the exact toolbar size, not snapped to 16/22/32
     implicitWidth: size
     implicitHeight: size

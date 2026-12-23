@@ -25,6 +25,9 @@ RowLayout {
     property bool animate: false      // the animated icon, when the view has it on
     property bool animCanBuild: true  // the view's go-ahead to build it (see ConditionIcon)
     property bool animPlaying: false  // and to let it move
+    // The "sun" element as two rows — sunrise above, sunset below — instead of the
+    // one combined line. Off in every layout but the card one (see FullView).
+    property bool stackedSun: false
     // the icon+temperature row's width: the view keeps its location clear of it
     readonly property real heroTempWidth: heroTemp.width
     readonly property int conditionPull: toolbar ? toolbar.conditionPull : 0
@@ -257,12 +260,36 @@ RowLayout {
                 }
                 ElementReading {
                     visible: metricRow.icons && metricRow.parts.length > 0
+                             && !(heroRow.stackedSun && metricRow.modelData === "sun"
+                                  && metricRow.parts.length === 2)
                     weatherRoot: heroRow.weatherRoot
                     parts: metricRow.parts
                     fontPx: weatherRoot ? weatherRoot.headerInfoFontSize : 14
                     fontWeight: weatherRoot ? weatherRoot.headerInfoFontWeight : Font.DemiBold
                     coloredIcons: weatherRoot ? weatherRoot.readingIconsColored : false
                     iconSlot: heroRow.iconSlot
+                }
+                // stacked: sunrise on one row, sunset on the next
+                ColumnLayout {
+                    visible: heroRow.stackedSun && metricRow.modelData === "sun"
+                             && metricRow.parts.length === 2
+                    spacing: 0
+                    ElementReading {
+                        weatherRoot: heroRow.weatherRoot
+                        parts: [metricRow.parts[0]]
+                        fontPx: weatherRoot ? weatherRoot.headerInfoFontSize : 14
+                        fontWeight: weatherRoot ? weatherRoot.headerInfoFontWeight : Font.DemiBold
+                        coloredIcons: weatherRoot ? weatherRoot.readingIconsColored : false
+                        iconSlot: heroRow.iconSlot
+                    }
+                    ElementReading {
+                        weatherRoot: heroRow.weatherRoot
+                        parts: [metricRow.parts[1]]
+                        fontPx: weatherRoot ? weatherRoot.headerInfoFontSize : 14
+                        fontWeight: weatherRoot ? weatherRoot.headerInfoFontWeight : Font.DemiBold
+                        coloredIcons: weatherRoot ? weatherRoot.readingIconsColored : false
+                        iconSlot: heroRow.iconSlot
+                    }
                 }
                 Kirigami.Icon {   // wind direction, after the speed (and its gust)
                     visible: metricRow.modelData === "wind" && metricRow.hasReading

@@ -554,7 +554,7 @@ Item {
                 id: locationRow
                 Layout.fillWidth: true
                 implicitHeight: Math.max(locationButton.implicitHeight,
-                                         alertMark.implicitHeight)
+                                         alertBadge.height)
 
                 // this row's left edge in the view's coordinates
                 readonly property real viewX: content.x + headerArea.x + x
@@ -569,15 +569,50 @@ Item {
                     fontSize: weatherRoot ? weatherRoot.locationFontSize : 26
                 }
 
-                AlertIndicator {
-                    id: alertMark
-                    weatherRoot: full.weatherRoot
-                    toolbar: toolbar
-                    width: implicitWidth
-                    height: implicitHeight
+                // The alert as a severity-coloured badge with the word "Alert" beside
+                // the mark (the reference header), not the bare icon alone.
+                Row {
+                    id: alertBadge
+                    readonly property color sevColor:
+                        full.weatherRoot && full.weatherRoot.topAlert
+                        ? full.weatherRoot.alertColor(full.weatherRoot.topAlert.severity)
+                        : "#fbc02d"
+                    visible: alertMark.visible
+                    width: badgeContent.implicitWidth + Kirigami.Units.largeSpacing
+                    height: badgeContent.implicitHeight + Kirigami.Units.smallSpacing
                     x: locationButton.x + locationButton.width + Kirigami.Units.smallSpacing
                     y: Math.round(locationButton.y
-                                  + (locationButton.implicitHeight - implicitHeight) / 2)
+                                  + (locationButton.implicitHeight - alertBadge.height) / 2)
+
+                    Kirigami.ShadowedRectangle {
+                        anchors.fill: parent
+                        radius: Kirigami.Units.cornerRadius
+                        color: alertBadge.sevColor
+                    }
+                    Row {
+                        id: badgeContent
+                        anchors.centerIn: parent
+                        spacing: Kirigami.Units.smallSpacing
+
+                        AlertIndicator {
+                            id: alertMark
+                            weatherRoot: full.weatherRoot
+                            toolbar: toolbar
+                            // dark on the severity chip, for contrast
+                            tinted: true
+                            tintColor: "#212121"
+                            width: Math.round(Kirigami.Units.gridUnit * 0.9)
+                            height: implicitHeight
+                        }
+                        Label {
+                            text: i18n("Alert")
+                            color: "#212121"
+                            font.bold: true
+                            font.pixelSize: Math.max(11, Math.round(
+                                (weatherRoot ? weatherRoot.locationFontSize : 26) * 0.55))
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
                 }
 
                 // stale marker (see main.qml weatherStale): when the shown data has
@@ -588,7 +623,7 @@ Item {
                     opacity: 0.6
                     font.italic: true
                     font.pixelSize: Math.round((weatherRoot ? weatherRoot.locationFontSize : 26) * 0.5)
-                    x: alertMark.x + alertMark.width + Kirigami.Units.smallSpacing
+                    x: alertBadge.x + alertBadge.width + Kirigami.Units.smallSpacing
                     y: Math.round((locationRow.implicitHeight - implicitHeight) / 2)
                 }
 
@@ -636,6 +671,8 @@ Item {
                     animate: full.weatherRoot ? full.weatherRoot.fullHeaderAnim : false
                     animCanBuild: full.iconsLive
                     animPlaying: full.onScreen
+                    // sunrise and sunset on their own rows, as in the reference header
+                    stackedSun: true
                 }
 
                 Item { Layout.fillWidth: true }

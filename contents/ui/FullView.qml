@@ -265,7 +265,8 @@ Item {
         pad: full.pad
         root: weatherRoot
         // the location line is centred on the top buttons; see WeatherToolbar.topDrop
-        lineCap: rightBlock.capCenter
+        // the location line is the card layout's first line; see headerArea
+        lineCap: locationButton.capCenter
         // beside refresh, a wheel notch along the hourly cards either way
         stepButtons: true
         canStepBack: full.canScrollBack
@@ -531,78 +532,133 @@ Item {
         readonly property int underHeader: Kirigami.Units.smallSpacing + toolbar.contentGap
         readonly property int betweenRows: Kirigami.Units.smallSpacing * 2
 
-        // ── Header ────────────────────────────────────────────────────────
-        // Placed from the shared header geometry in WeatherToolbar (view coordinates,
-        // converted here via headerY), so everything lands in the same spots as in the
-        // graph layout.
-        RowLayout {
-            id: headerRow
+        // ── Header ─────────────────────────────────────────────────────────────
+        // Two lines, card layout only: the location and the alert mark at the left
+        // with the weather source at the right (line 1), then the Weather Elements
+        // with the layout buttons right of them on one row (line 2).
+        ColumnLayout {
+            id: headerArea
             Layout.row: 0
             Layout.fillWidth: true
-            // Out to the view's right edge, past the content's padding: the day pills and
-            // the layout buttons reach a pill's padding past the refresh glyph's edge, and
+            // Out to the view's right edge, past the content's padding: the layout
+            // buttons reach a pill's padding past the refresh glyph's edge, and
             // a row ending at the padding doesn't hand the input on that strip to them.
             Layout.rightMargin: -full.pad
-            // Pinned to the top of its cell. A popup taller than the content gets the
-            // spare height spread between the rows (which gives the rows below their
-            // breathing room), and a centred header would drift down with it, away
-            // from where the other layout shows the same icon and location.
             Layout.alignment: Qt.AlignTop
             Layout.topMargin: full.headerY - content.anchors.topMargin
-            spacing: Kirigami.Units.largeSpacing
+            spacing: 0
 
-            // Icon, temperature, condition and Weather Elements — the same block as the
-            // graph layout's (see HeaderHero); only what differs is handed in here.
-            HeaderHero {
-                id: heroRow
-                Layout.alignment: Qt.AlignTop
-                Layout.leftMargin: toolbar.heroRowX - full.pad
-                Layout.topMargin: toolbar.heroRowY - full.headerY
-                weatherRoot: full.weatherRoot
-                toolbar: toolbar
-                metrics: full.weatherRoot ? full.weatherRoot.headerMetrics : []
-                // the hovered card's day while the pointer is over the strip, else the
-                // selected one
-                selectedDay: full.hoveredHourSample && full.weatherRoot
-                             ? full.weatherRoot.dayIndexForDate(full.hoveredHourSample.date) : full.selectedDay
-                // the hovered card while the pointer is over the strip, else the active
-                // card (the current hour's until the strip is scrolled)
-                sample: full.hoveredHourSample || full.activeHourSample
-                // what the header can be handed: any hourly card, any day tab
-                readingHours: full.timeline
-                readingDays: dayTabsRep.count
-                animate: full.weatherRoot ? full.weatherRoot.fullHeaderAnim : false
-                animCanBuild: full.iconsLive
-                animPlaying: full.onScreen
+            // Line 1: location (pin included) and the alert mark at the left, the
+            // source button ending a gap before the top-right buttons.
+            Item {
+                id: locationRow
+                Layout.fillWidth: true
+                implicitHeight: Math.max(locationButton.implicitHeight,
+                                         alertMark.implicitHeight)
+
+                // this row's left edge in the view's coordinates
+                readonly property real viewX: content.x + headerArea.x + x
+
+                LocationButton {
+                    id: locationButton
+                    // level with the Weather Elements' left edge below
+                    x: toolbar.heroRowX - full.pad
+                    y: Math.round((locationRow.implicitHeight - implicitHeight) / 2)
+                    root: full.weatherRoot
+                    toolbar: toolbar
+                    fontSize: weatherRoot ? weatherRoot.locationFontSize : 26
+                }
+
+                AlertIndicator {
+                    id: alertMark
+                    weatherRoot: full.weatherRoot
+                    toolbar: toolbar
+                    width: implicitWidth
+                    height: implicitHeight
+                    x: locationButton.x + locationButton.width + Kirigami.Units.smallSpacing
+                    y: Math.round(locationButton.y
+                                  + (locationButton.implicitHeight - implicitHeight) / 2)
+                }
+
+                // stale marker (see main.qml weatherStale): when the shown data has
+                // aged past the threshold, say how old it is.
+                Label {
+                    visible: full.weatherRoot && full.weatherRoot.weatherStale
+                    text: full.weatherRoot ? full.weatherRoot.staleAgeText() : ""
+                    opacity: 0.6
+                    font.italic: true
+                    font.pixelSize: Math.round((weatherRoot ? weatherRoot.locationFontSize : 26) * 0.5)
+                    x: alertMark.x + alertMark.width + Kirigami.Units.smallSpacing
+                    y: Math.round((locationRow.implicitHeight - implicitHeight) / 2)
+                }
+
+                ProviderButton {
+                    id: providerButton
+                    // ends a small gap before the top-right buttons (step arrows and
+                    // refresh, see WeatherToolbar)
+                    x: (toolbar.buttonsLeft - Kirigami.Units.smallSpacing)
+                       - implicitWidth - locationRow.viewX
+                    y: Math.round((locationRow.implicitHeight - implicitHeight) / 2)
+                    root: full.weatherRoot
+                    toolbar: toolbar
+                    fontSize: weatherRoot ? weatherRoot.providerFontSize : 16
+                }
             }
 
-            Item { Layout.fillWidth: true }
-
-            // Location, day pills and weather source — shared with the graph layout, so
-            // they hold the same spots in both (see HeaderRightBlock).
-            HeaderRightBlock {
-                id: rightBlock
-                Layout.alignment: Qt.AlignTop
+            // Line 2: the Weather Elements at the left, the layout buttons right of
+            // them — all three on one row, however narrow the popup gets.
+            RowLayout {
+                id: heroLine
                 Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
-                Layout.topMargin: toolbar.buttonCenterY - full.headerY - capCenter
-                Layout.rightMargin: toolbar.rightInset
-                weatherRoot: full.weatherRoot
-                toolbar: toolbar
-                originX: content.x + headerRow.x
-                // The location line is above the Weather Elements, so it may run over
-                // them; it only has to stay clear of the temperature.
-                leftBound: content.x + headerRow.x + heroRow.x + heroRow.heroTempWidth + Kirigami.Units.largeSpacing * 2
-                // the layout buttons sit beside the Weather Elements: they stay clear of
-                // those level with them, by the row's spacing and the spacer item's
-                hero: heroRow
-                heroX: content.x + headerRow.x + heroRow.x
-                heroY: content.y + headerRow.y + heroRow.y
-                heroGap: headerRow.spacing * 2
-                locationFontSize: weatherRoot ? weatherRoot.locationFontSize : 26
-                providerFontSize: weatherRoot ? weatherRoot.providerFontSize : 16
-                // the card layout has no day pills: their row stays empty
-                pillsShown: false
+                // as far under the location line as the shared geometry keeps the
+                // Weather Elements below a header, less the line's own height
+                Layout.topMargin: Math.max(0, Math.round(toolbar.heroRowY - full.headerY
+                                                         - locationRow.implicitHeight))
+                spacing: Kirigami.Units.largeSpacing
+
+                HeaderHero {
+                    id: heroRow
+                    Layout.alignment: Qt.AlignTop
+                    Layout.leftMargin: toolbar.heroRowX - full.pad
+                    weatherRoot: full.weatherRoot
+                    toolbar: toolbar
+                    metrics: full.weatherRoot ? full.weatherRoot.headerMetrics : []
+                    // the hovered card's day while the pointer is over the strip, else
+                    // the selected one
+                    selectedDay: full.hoveredHourSample && full.weatherRoot
+                                 ? full.weatherRoot.dayIndexForDate(full.hoveredHourSample.date) : full.selectedDay
+                    // the hovered card while the pointer is over the strip, else the
+                    // active card (the current hour's until the strip is scrolled)
+                    sample: full.hoveredHourSample || full.activeHourSample
+                    // what the header can be handed: any hourly card, any day tab
+                    readingHours: full.timeline
+                    readingDays: dayTabsRep.count
+                    animate: full.weatherRoot ? full.weatherRoot.fullHeaderAnim : false
+                    animCanBuild: full.iconsLive
+                    animPlaying: full.onScreen
+                }
+
+                Item { Layout.fillWidth: true }
+
+                // Forecast, Graph, Details — one row, right-aligned, ending level
+                // with the source button above.
+                PillRow {
+                    id: layoutButtons
+                    readonly property var root: full.weatherRoot
+                    Layout.alignment: Qt.AlignVCenter
+                    labels: [i18nc("the Daily forecast layout's button", "Forecast"),
+                             i18nc("the Weather graph layout's button", "Graph"),
+                             i18nc("the Detailed view layout's button", "Details")]
+                    selectedIndex: root ? root.popupLayouts.indexOf(root.popupLayout) : -1
+                    // each with its key in the popup: 1, 2, 3
+                    tooltips: root ? labels.map(function (l, i) { return root.keyedTip(l, String(i + 1)); }) : []
+                    fontPx: root ? root.layoutButtonFontSize : Kirigami.Theme.defaultFont.pixelSize
+                    // on a shared track, and never wrapping onto a second row
+                    segmented: true
+                    wrapWidth: 0
+                    onPicked: (index) => { if (root) root.setLayout(root.popupLayouts[index]); }
+                    onStepped: (delta) => { if (root) { root.layoutWheelHeld = true; root.stepLayout(delta); } }
+                }
             }
         }
 
